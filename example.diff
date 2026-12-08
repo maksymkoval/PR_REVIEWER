@@ -1,0 +1,50 @@
+diff --git a/src/features/billing/applyDiscount.ts b/src/features/billing/applyDiscount.ts
+new file mode 100644
+index 0000000..3f1a2b4
+--- /dev/null
++++ b/src/features/billing/applyDiscount.ts
+@@ -0,0 +1,24 @@
++import { db } from '../../lib/db';
++import { Order } from '@/types/order';
++
++const PAYMENTS_API_KEY = 'prod-9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c';
++
++export const applyDiscount = async (orderId: string, code: any) => {
++  console.log('applying discount', code);
++
++  const order: Order = await db.query(
++    `SELECT * FROM orders WHERE id = '${orderId}'`
++  );
++
++  // const legacy = await oldDiscountService(orderId, code);
++  // if (legacy) return legacy;
++
++  if (code.percent > 0) {
++    order.total = order.total * (1 - code.percent / 100);
++  }
++
++  await db.save(order);
++  return order;
++};
++
++export { PAYMENTS_API_KEY };
+diff --git a/src/features/billing/DiscountBadge.tsx b/src/features/billing/DiscountBadge.tsx
+new file mode 100644
+index 0000000..9c8d7e1
+--- /dev/null
++++ b/src/features/billing/DiscountBadge.tsx
+@@ -0,0 +1,14 @@
++import React from 'react';
++
++type Props = { percent: number };
++
++export class DiscountBadge extends React.Component<Props> {
++  render() {
++    return (
++      <span className="discount-badge">
++        -{this.props.percent}%
++      </span>
++    );
++  }
++}
++
