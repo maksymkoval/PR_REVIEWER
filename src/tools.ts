@@ -1,15 +1,21 @@
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
-import { relative, resolve, sep } from 'node:path';
-import { promisify } from 'node:util';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve, sep } from 'node:path';
 import { tool } from 'ai';
 import { z } from 'zod';
-
-const execFileAsync = promisify(execFile);
 
 type EslintFileResult = {
   filePath: string;
   messages: { line: number; ruleId: string | null; message: string }[];
+};
+
+type VitestReport = {
+  numTotalTests: number;
+  numFailedTests: number;
+  testResults: {
+    assertionResults: { status: string; fullName: string; failureMessages: string[] }[];
+  }[];
 };
 
 const resolveInsideRepo = (repoRoot: string, relativePath: string): string => {
@@ -20,19 +26,18 @@ const resolveInsideRepo = (repoRoot: string, relativePath: string): string => {
   return absolutePath;
 };
 
-// ESLint exits with code 1 when it finds problems, which execFile treats as a failure.
-// The JSON report is still on stdout, so we recover it from the error.
-const runEslintJson = async (repoRoot: string, files: string[]): Promise<string> => {
-  const args = ['--no-install', 'eslint', '--format', 'json', ...files];
-  try {
-    const { stdout } = await execFileAsync('npx', args, { cwd: repoRoot });
-    return stdout;
-  } catch (error) {
-    const stdout = (error as { stdout?: string }).stdout;
-    if (stdout) return stdout;
-    throw error;
-  }
-};
+// Linters and test runners exit non-zero when they find problems, which is a normal result for us.
+// So this never rejects on the exit code: callers decide from the output whether the run itself failed.
+const runInRepo = (repoRoot: string, args: string[]) =>
+  new Promise<{ stdout: string; stderr: string }>((resolvePromise) => {
+    execFile('npx', ['--no-install', ...args], { cwd: repoRoot }, (_error, stdout, stderr) =>
+      resolvePromise({ stdout, stderr }),
+    );
+  });
+
+const pathsSchema = z.object({
+  paths: z.array(z.string()).min(1).describe('Paths relative to the repository root'),
+});
 
 export const createTools = (repoPath: string) => {
   const repoRoot = resolve(repoPath);
@@ -50,12 +55,13 @@ export const createTools = (repoPath: string) => {
     runEslint: tool({
       description:
         "Run the repository's own ESLint config on the given files. Returns objective lint violations (file, line, rule). Run it on the changed files and treat its output as facts.",
-      inputSchema: z.object({
-        paths: z.array(z.string()).min(1).describe('Paths relative to the repository root'),
-      }),
+      inputSchema: pathsSchema,
       execute: async ({ paths }) => {
         const files = paths.map((path) => resolveInsideRepo(repoRoot, path));
-        const report: EslintFileResult[] = JSON.parse(await runEslintJson(repoRoot, files));
+        const { stdout, stderr } = await runInRepo(repoRoot, ['eslint', '--format', 'json', ...files]);
+        if (!stdout) throw new Error(`ESLint failed: ${stderr}`);
+
+        const report: EslintFileResult[] = JSON.parse(stdout);
         return report.flatMap(({ filePath, messages }) =>
           messages.map(({ line, ruleId, message }) => ({
             file: relative(repoRoot, filePath),
@@ -64,6 +70,39 @@ export const createTools = (repoPath: string) => {
             message,
           })),
         );
+      },
+    }),
+
+    runTests: tool({
+      description:
+        'Run the tests that import the given source files (vitest related). Returns how many tests cover them and which failed. totalTests = 0 means no test covers these files.',
+      inputSchema: pathsSchema,
+      execute: async ({ paths }) => {
+        const files = paths.map((path) => resolveInsideRepo(repoRoot, path));
+        const outputDir = await mkdtemp(join(tmpdir(), 'pr-reviewer-'));
+        const outputFile = join(outputDir, 'report.json');
+
+        try {
+          const { stderr } = await runInRepo(repoRoot, [
+            'vitest', 'related', '--run', '--passWithNoTests',
+            '--reporter=json', `--outputFile=${outputFile}`, ...files,
+          ]);
+          const report: VitestReport = JSON.parse(
+            await readFile(outputFile, 'utf8').catch(() => {
+              throw new Error(`Vitest failed: ${stderr}`);
+            }),
+          );
+          return {
+            totalTests: report.numTotalTests,
+            failedTests: report.numFailedTests,
+            failures: report.testResults
+              .flatMap(({ assertionResults }) => assertionResults)
+              .filter(({ status }) => status === 'failed')
+              .map(({ fullName, failureMessages }) => ({ test: fullName, error: failureMessages[0]?.split('\n')[0] })),
+          };
+        } finally {
+          await rm(outputDir, { recursive: true, force: true });
+        }
       },
     }),
   };
