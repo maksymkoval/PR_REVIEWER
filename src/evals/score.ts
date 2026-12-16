@@ -7,6 +7,8 @@ export const expectedFindingSchema = z.object({
   source: z.string(),
   // Acceptable lines; omitted when the finding is about the whole file (e.g. missing tests).
   lines: z.array(z.number().int()).optional(),
+  // Good to report, but not required: it doesn't count towards recall, and reporting it is not noise.
+  optional: z.boolean().optional(),
 });
 
 export type ExpectedFinding = z.infer<typeof expectedFindingSchema>;

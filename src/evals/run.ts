@@ -77,13 +77,15 @@ for (const [index, evalCase] of cases.entries()) {
   const degraded = completed.filter(({ toolErrors }) => toolErrors.length > 0);
   const scores: RunScore[] = reviews.map(({ findings }) => scoreRun(evalCase.expected, findings));
 
-  const found = scores.flatMap(({ expected }) => expected.filter((entry) => entry.found));
+  // Recall and line accuracy count required findings only; optional ones only keep precision honest.
+  const found = scores.flatMap(({ expected }) => expected.filter((entry) => entry.found && !entry.finding.optional));
   const findingsCount = reviews.reduce((sum, { findings }) => sum + findings.length, 0);
   const unexpected = scores.flatMap((score) => score.unexpected);
   const rejected = reviews.flatMap((review) => review.rejected);
+  const requiredCount = evalCase.expected.filter((expected) => !expected.optional).length;
 
   const caseTotals = {
-    expected: evalCase.expected.length * reviews.length,
+    expected: requiredCount * reviews.length,
     found: found.length,
     lineCorrect: found.filter((entry) => entry.lineCorrect).length,
     findings: findingsCount,
@@ -110,7 +112,7 @@ for (const [index, evalCase] of cases.entries()) {
     const entries = scores.map((score) => score.expected[i]).filter((entry) => entry !== undefined);
     const hits = entries.filter((entry) => entry.found).length;
     const lineHits = entries.filter((entry) => entry.lineCorrect).length;
-    const marker = hits === reviews.length ? ' ' : '!';
+    const marker = expected.optional ? '?' : hits === reviews.length ? ' ' : '!';
     console.log(`  ${marker} ${expected.source.padEnd(14)} ${basename(expected.file).padEnd(20)} found ${hits}/${reviews.length}   line ok ${lineHits}/${hits}`);
   }
 
