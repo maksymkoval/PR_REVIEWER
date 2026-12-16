@@ -3,22 +3,29 @@ import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { closeDb } from './rag.js';
 import { type Finding, reviewDiff, SEVERITIES } from './review.js';
+import { withAppliedDiff } from './workspace.js';
 
 const { values } = parseArgs({
   options: {
     diff: { type: 'string' },
     repo: { type: 'string' },
+    // The repo is the base without the change: review a temporary copy with the diff applied.
+    apply: { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
   },
 });
 
 if (!values.diff || !values.repo) {
-  console.error('Usage: npx tsx src/index.ts --diff <file> --repo <dir> [--json]');
+  console.error('Usage: npx tsx src/index.ts --diff <file> --repo <dir> [--apply] [--json]');
   process.exit(1);
 }
 
 const diff = await readFile(values.diff, 'utf8');
-const { summary, findings, rejected } = await reviewDiff({ diff, repoPath: values.repo }).finally(closeDb);
+const review = (repoPath: string) => reviewDiff({ diff, repoPath });
+const { summary, findings, rejected } = await (values.apply
+  ? withAppliedDiff(values.repo, diff, review)
+  : review(values.repo)
+).finally(closeDb);
 
 if (rejected.length > 0) {
   console.error(`✗ dropped ${rejected.length} finding(s) citing unretrieved rules:`, rejected.map(({ ruleId }) => ruleId));
