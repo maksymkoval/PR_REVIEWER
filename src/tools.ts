@@ -51,9 +51,12 @@ export const createTools = (repoPath: string) => {
   return {
     searchRules: tool({
       description:
-        "Search the team's review rules. Pass one short plain-language query per concern you notice in the diff (e.g. 'use of any type', 'logging in production code', 'hardcoded secret', 'React class component', 'missing tests'). Returns the matching rules with their ids.",
+        "Search the team's review rules. Pass short plain-language queries that describe what the changed code does, including code that looks fine (e.g. 'does arithmetic on a numeric field', 'reads a record from the database', 'logs a value', 'renders a list of items', 'exports a constant'), plus any concern you already notice. Also search for each universal problem you intend to report (e.g. 'missing tests'), so a team rule that covers it can be cited. Returns the matching rules with their ids.",
       inputSchema: z.object({
-        queries: z.array(z.string()).min(1).describe('One query per concern, in plain English'),
+        queries: z
+          .array(z.string())
+          .min(1)
+          .describe('One query per thing the changed code does, in plain English'),
       }),
       execute: async ({ queries }) => searchRules(queries),
     }),
