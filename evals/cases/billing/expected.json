@@ -1,0 +1,15 @@
+{
+  "findings": [
+    { "file": "src/features/billing/applyDiscount.ts", "source": "R5", "lines": [1] },
+    { "file": "src/features/billing/applyDiscount.ts", "source": "R8", "lines": [4, 24] },
+    { "file": "src/features/billing/applyDiscount.ts", "source": "R2", "lines": [6] },
+    { "file": "src/features/billing/applyDiscount.ts", "source": "R4", "lines": [7] },
+    { "file": "src/features/billing/applyDiscount.ts", "source": "R7", "lines": [9, 10, 11] },
+    { "file": "src/features/billing/applyDiscount.ts", "source": "R12", "lines": [9, 17] },
+    { "file": "src/features/billing/applyDiscount.ts", "source": "R13", "lines": [13, 14] },
+    { "file": "src/features/billing/applyDiscount.ts", "source": "R10", "lines": [17] },
+    { "file": "src/features/billing/applyDiscount.ts", "source": "R3" },
+    { "file": "src/features/billing/DiscountBadge.tsx", "source": "R1", "lines": [5] },
+    { "file": "src/features/billing/DiscountBadge.tsx", "source": "R3" }
+  ]
+}
