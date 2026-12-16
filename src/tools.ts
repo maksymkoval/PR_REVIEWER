@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { tool } from 'ai';
 import { z } from 'zod';
+import { searchRules } from './rag.js';
 
 type EslintFileResult = {
   filePath: string;
@@ -43,6 +44,15 @@ export const createTools = (repoPath: string) => {
   const repoRoot = resolve(repoPath);
 
   return {
+    searchRules: tool({
+      description:
+        "Search the team's review rules. Pass one short plain-language query per concern you notice in the diff (e.g. 'use of any type', 'logging in production code', 'hardcoded secret', 'React class component', 'missing tests'). Returns the matching rules with their ids.",
+      inputSchema: z.object({
+        queries: z.array(z.string()).min(1).describe('One query per concern, in plain English'),
+      }),
+      execute: async ({ queries }) => searchRules(queries),
+    }),
+
     readFile: tool({
       description:
         'Read a file from the repository under review. Use it to see the full context of a changed file or the code it imports (types, helpers, the db client).',

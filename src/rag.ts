@@ -3,7 +3,7 @@ import { embedMany } from 'ai';
 import { voyage } from 'voyage-ai-provider';
 
 const embeddingModel = voyage.embeddingModel('voyage-code-3');
-const TOP_K_PER_FILE = 5;
+const TOP_K_PER_QUERY = 2;
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -57,34 +57,21 @@ export const indexRules = async (markdown: string): Promise<number> => {
   return chunks.length;
 };
 
-// The added lines of each changed file: that is the code a rule can apply to.
-const addedCodePerFile = (diff: string): string[] =>
-  diff
-    .split(/^diff --git /m)
-    .slice(1)
-    .map((fileDiff) =>
-      fileDiff
-        .split('\n')
-        .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
-        .map((line) => line.slice(1))
-        .join('\n'),
-    )
-    .filter((code) => code.trim().length > 0);
+// Each query is a plain-language description of a concern (e.g. "logging in production code"),
+// so it lives in the same "language" as the rules. All queries go in one embedding request.
+export const searchRules = async (queries: string[]): Promise<RuleChunk[]> => {
+  const embeddings = await embedAll(queries, 'query');
 
-// For each changed file, take the closest rules by cosine distance, then merge without duplicates.
-export const searchRules = async (diff: string): Promise<RuleChunk[]> => {
-  const embeddings = await embedAll(addedCodePerFile(diff), 'query');
-
-  const resultsPerFile = await Promise.all(
+  const resultsPerQuery = await Promise.all(
     embeddings.map(async (embedding) => {
       const { rows } = await pool.query<RuleChunk>(
         'SELECT title, content FROM rule_chunks ORDER BY embedding <=> $1 LIMIT $2',
-        [toVector(embedding), TOP_K_PER_FILE],
+        [toVector(embedding), TOP_K_PER_QUERY],
       );
       return rows;
     }),
   );
 
-  const byTitle = new Map(resultsPerFile.flat().map((rule) => [rule.title, rule]));
+  const byTitle = new Map(resultsPerQuery.flat().map((rule) => [rule.title, rule]));
   return [...byTitle.values()];
 };
