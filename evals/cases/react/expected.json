@@ -1,0 +1,12 @@
+{
+  "findings": [
+    { "file": "src/features/orders/OrderList.tsx", "source": "R18", "lines": [6] },
+    { "file": "src/features/orders/OrderList.tsx", "source": "R14", "lines": [9, 10, 11, 12] },
+    { "file": "src/features/orders/OrderList.tsx", "source": "R15", "lines": [15, 19] },
+    { "file": "src/features/orders/OrderList.tsx", "source": "R16", "lines": [24] },
+    { "file": "src/features/orders/OrderList.tsx", "source": "R3" },
+    { "file": "src/features/orders/OrderList.tsx", "source": "R9", "lines": [16, 17, 18], "optional": true },
+    { "file": "src/features/orders/OrderList.tsx", "source": "R19", "lines": [15, 16, 17, 18], "optional": true },
+    { "file": "src/features/orders/OrderList.tsx", "source": "R20", "lines": [15, 16, 17, 18], "optional": true }
+  ]
+}

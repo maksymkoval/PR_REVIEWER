@@ -1,0 +1,34 @@
+diff --git a/src/features/orders/OrderList.tsx b/src/features/orders/OrderList.tsx
+new file mode 100644
+index 0000000..d4e7180
+--- /dev/null
++++ b/src/features/orders/OrderList.tsx
+@@ -0,0 +1,28 @@
++import { useEffect, useState } from 'react';
++import type { Order } from '@/types/order';
++
++type Props = { customerId: string; highlightLatest: boolean };
++
++export default function OrderList({ customerId, highlightLatest }: Props) {
++  const [orders, setOrders] = useState<Order[]>([]);
++
++  if (highlightLatest) {
++    useEffect(() => {
++      document.title = `Latest order: ${orders[0]?.id}`;
++    });
++  }
++
++  useEffect(() => {
++    fetch(`/api/customers/${customerId}/orders`)
++      .then((response) => response.json())
++      .then(setOrders);
++  }, []);
++
++  return (
++    <ul>
++      {orders.map((order, index) => (
++        <li key={index}>{order.id}</li>
++      ))}
++    </ul>
++  );
++}

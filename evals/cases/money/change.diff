@@ -1,0 +1,15 @@
+diff --git a/src/features/billing/orderTax.ts b/src/features/billing/orderTax.ts
+new file mode 100644
+index 0000000..c73fcd1
+--- /dev/null
++++ b/src/features/billing/orderTax.ts
+@@ -0,0 +1,9 @@
++import type { Order } from '@/types/order';
++
++export const applyTax = (order: Order, taxRate: number): Order => {
++  order.total = order.total * (1 + taxRate);
++  return order;
++};
++
++export const splitBill = (total: number, people: number): number[] =>
++  Array.from({ length: people }, () => total / people);

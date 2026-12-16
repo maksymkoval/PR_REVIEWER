@@ -1,0 +1,33 @@
+diff --git a/src/features/billing/discountCents.test.ts b/src/features/billing/discountCents.test.ts
+new file mode 100644
+index 0000000..08755f2
+--- /dev/null
++++ b/src/features/billing/discountCents.test.ts
+@@ -0,0 +1,12 @@
++import { describe, expect, it } from 'vitest';
++import { applyPercentDiscount } from './discountCents';
++
++describe('applyPercentDiscount', () => {
++  it('applies the discount and rounds to whole cents', () => {
++    expect(applyPercentDiscount(999, 15)).toBe(849);
++  });
++
++  it('rejects a percent outside 0..100', () => {
++    expect(() => applyPercentDiscount(1000, 120)).toThrow(RangeError);
++  });
++});
+diff --git a/src/features/billing/discountCents.ts b/src/features/billing/discountCents.ts
+new file mode 100644
+index 0000000..126e54f
+--- /dev/null
++++ b/src/features/billing/discountCents.ts
+@@ -0,0 +1,9 @@
++export const applyPercentDiscount = (totalCents: number, percent: number): number => {
++  if (!Number.isInteger(totalCents) || totalCents < 0) {
++    throw new RangeError(`totalCents must be a non-negative integer, got ${totalCents}`);
++  }
++  if (percent < 0 || percent > 100) {
++    throw new RangeError(`percent must be between 0 and 100, got ${percent}`);
++  }
++  return Math.round((totalCents * (100 - percent)) / 100);
++};
