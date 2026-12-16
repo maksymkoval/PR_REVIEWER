@@ -10,6 +10,7 @@
     { "file": "src/features/billing/applyDiscount.ts", "source": "R10", "lines": [17] },
     { "file": "src/features/billing/applyDiscount.ts", "source": "R3" },
     { "file": "src/features/billing/DiscountBadge.tsx", "source": "R1", "lines": [5] },
-    { "file": "src/features/billing/DiscountBadge.tsx", "source": "R3" }
+    { "file": "src/features/billing/DiscountBadge.tsx", "source": "R3" },
+    { "file": "src/features/billing/applyDiscount.ts", "source": "R11", "lines": [17], "optional": true }
   ]
 }
