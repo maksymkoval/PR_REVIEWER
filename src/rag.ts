@@ -3,6 +3,9 @@ import { embedMany } from 'ai';
 import { voyage } from 'voyage-ai-provider';
 
 const embeddingModel = voyage.embeddingModel('voyage-code-3');
+// The embedding API's free tier allows only a few requests a minute. The SDK retries with exponential
+// backoff (2s, 4s, 8s, ...), so 5 retries wait about a minute in total: long enough for the window to reset.
+const EMBEDDING_MAX_RETRIES = 5;
 const TOP_K_PER_QUERY = 2;
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -18,6 +21,7 @@ const embedAll = async (values: string[], inputType: 'document' | 'query') => {
   const { embeddings } = await embedMany({
     model: embeddingModel,
     values,
+    maxRetries: EMBEDDING_MAX_RETRIES,
     providerOptions: { voyage: { inputType } },
   });
   return embeddings;
