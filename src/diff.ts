@@ -1,0 +1,29 @@
+// "@@ -12,7 +14,9 @@": the new file's part of this hunk starts at line 14.
+const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+const NUMBER_WIDTH = 4;
+
+// Prefixes every added and context line with its line number in the new file ("+   9 | code"),
+// so the model copies line numbers instead of counting them. Removed lines get no number:
+// they don't exist in the new file, so a review comment can't point at them.
+export const numberDiffLines = (diff: string): string => {
+  let nextLine: number | null = null;
+
+  return diff
+    .split('\n')
+    .map((line) => {
+      const hunk = HUNK_HEADER.exec(line);
+      if (hunk) {
+        nextLine = Number(hunk[1]);
+        return line;
+      }
+      // Outside a hunk ("diff --git", "--- a/…", "+++ b/…"): file headers, not code.
+      if (line.startsWith('diff --git ')) nextLine = null;
+      if (nextLine === null) return line;
+
+      const [marker, code] = [line.slice(0, 1), line.slice(1)];
+      if (marker === '-') return `-${' '.repeat(NUMBER_WIDTH)} | ${code}`;
+      if (marker === '+' || marker === ' ') return `${marker}${String(nextLine++).padStart(NUMBER_WIDTH)} | ${code}`;
+      return line;
+    })
+    .join('\n');
+};

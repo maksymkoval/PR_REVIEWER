@@ -5,7 +5,8 @@
   "scripts": {
     "review": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "index-rules": "tsx src/indexRules.ts"
+    "index-rules": "tsx src/indexRules.ts",
+    "test": "vitest run"
   },
   "repository": {
     "type": "git",
@@ -31,6 +32,7 @@
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
