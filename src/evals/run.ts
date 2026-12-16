@@ -105,7 +105,7 @@ for (const [index, evalCase] of cases.entries()) {
     console.log(`  degraded runs (not scored): ${degraded.length}, tool errors: ${toolSummary}`);
   }
   console.log(
-    `  recall ${percent(caseTotals.found, caseTotals.expected)}   precision ${percent(caseTotals.findings - caseTotals.unexpected, caseTotals.findings)}   lines ${percent(caseTotals.lineCorrect, caseTotals.found)}   hallucinated rules ${rejected.length}`,
+    `  findings ${caseTotals.findings}   recall ${percent(caseTotals.found, caseTotals.expected)}   precision ${percent(caseTotals.findings - caseTotals.unexpected, caseTotals.findings)}   lines ${percent(caseTotals.lineCorrect, caseTotals.found)}   hallucinated rules ${rejected.length}`,
   );
 
   for (const [i, expected] of evalCase.expected.entries()) {
