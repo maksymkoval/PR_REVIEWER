@@ -6,7 +6,8 @@
     "review": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "index-rules": "tsx src/indexRules.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "tsx src/evals/run.ts"
   },
   "repository": {
     "type": "git",

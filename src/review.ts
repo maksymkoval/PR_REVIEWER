@@ -38,6 +38,9 @@ const findingSchema = z.discriminatedUnion('kind', [
 export type Finding = z.infer<typeof findingSchema>;
 type RuleFinding = Extract<Finding, { kind: 'rule' }>;
 
+// What a finding cites: the rule id ("R8") or the universal category ("secret").
+export const findingSource = (finding: Finding): string => (finding.kind === 'rule' ? finding.ruleId : finding.kind);
+
 const reviewSchema = z.object({
   summary: z.string().describe('One or two sentences on the change as a whole'),
   findings: z.array(findingSchema),
@@ -48,6 +51,9 @@ export type Review = {
   findings: Finding[];
   // Findings the model produced but we dropped because they cite a rule searchRules never returned.
   rejected: RuleFinding[];
+  // Names of tool calls that failed. A review with tool errors is degraded: it says more about
+  // the infrastructure (rate limits, missing packages) than about the agent.
+  toolErrors: string[];
 };
 
 const SYSTEM_PROMPT = `You are a senior code reviewer.
@@ -109,5 +115,8 @@ export const reviewDiff = async ({ diff, repoPath }: { diff: string; repoPath: s
     summary: output.summary,
     findings: output.findings.filter((finding) => !citesUnretrievedRule(finding)),
     rejected: output.findings.filter(citesUnretrievedRule),
+    toolErrors: steps
+      .flatMap((step) => step.content)
+      .flatMap((part) => (part.type === 'tool-error' ? [part.toolName] : [])),
   };
 };

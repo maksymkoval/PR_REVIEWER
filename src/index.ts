@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { closeDb } from './rag.js';
-import { type Finding, reviewDiff, SEVERITIES } from './review.js';
+import { type Finding, findingSource, reviewDiff, SEVERITIES } from './review.js';
 import { withAppliedDiff } from './workspace.js';
 
 const { values } = parseArgs({
@@ -34,9 +34,8 @@ if (rejected.length > 0) {
 const FIX_INDENT = ' '.repeat(6);
 
 const formatFinding = (finding: Finding): string => {
-  const source = finding.kind === 'rule' ? finding.ruleId : finding.kind;
   const fix = finding.fix.replaceAll('\n', `\n${FIX_INDENT}     `);
-  return `  ${finding.severity.toUpperCase()}  line ${finding.line}  [${source}]  ${finding.problem}\n${FIX_INDENT}fix: ${fix}`;
+  return `  ${finding.severity.toUpperCase()}  line ${finding.line}  [${findingSource(finding)}]  ${finding.problem}\n${FIX_INDENT}fix: ${fix}`;
 };
 
 // Most severe first, then by line; grouping keeps that order, so the file with the worst finding comes first.
