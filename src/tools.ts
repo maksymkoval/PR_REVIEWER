@@ -29,10 +29,15 @@ const resolveInsideRepo = (repoRoot: string, relativePath: string): string => {
 
 // Linters and test runners exit non-zero when they find problems, which is a normal result for us.
 // So this never rejects on the exit code: callers decide from the output whether the run itself failed.
+// `npm run -s` sets npm_config_loglevel=silent, which npx inherits and then hides why it failed
+// (e.g. "missing packages"). We drop it so the model always gets that reason.
 const runInRepo = (repoRoot: string, args: string[]) =>
   new Promise<{ stdout: string; stderr: string }>((resolvePromise) => {
-    execFile('npx', ['--no-install', ...args], { cwd: repoRoot }, (_error, stdout, stderr) =>
-      resolvePromise({ stdout, stderr }),
+    execFile(
+      'npx',
+      ['--no-install', ...args],
+      { cwd: repoRoot, env: { ...process.env, npm_config_loglevel: undefined } },
+      (_error, stdout, stderr) => resolvePromise({ stdout, stderr }),
     );
   });
 

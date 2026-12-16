@@ -60,6 +60,7 @@ const SYSTEM_PROMPT = `You are a senior code reviewer.
 Review the diff ONLY against:
 1. The team rules. They are not given to you up front: call searchRules with one query per concern you notice in the diff, and search before writing the review. When you flag a violation, cite the rule by its id, e.g. R2. Never cite a rule that searchRules did not return.
 2. Universal problems: leaked secrets or keys, security issues (injection, unsafe eval), missing tests, dead or commented-out code.
+If a tool fails, don't guess its result: say in the summary which check could not run, and don't report findings that only that check could prove.
 Report each problem once. If a retrieved team rule covers it, use kind 'rule' with that rule's id; use a universal category only when no retrieved rule covers it.
 Don't invent standards beyond these. Only comment on lines that appear in the diff.
 You have tools to inspect the repository. Use them to check facts instead of guessing (e.g. read an imported module before judging how it is used).
@@ -75,6 +76,13 @@ const { output, steps } = await generateText({
   stopWhen: isStepCount(MAX_STEPS),
   onToolExecutionStart({ toolCall }) {
     console.error(`→ ${toolCall.toolName}`, JSON.stringify(toolCall.input));
+  },
+  // A thrown error in a tool's execute does not stop the run: the SDK hands it to the model as a tool-error.
+  // We only make it visible here, so a silently degraded review is not mistaken for a full one.
+  onToolExecutionEnd({ toolCall, toolOutput }) {
+    if (toolOutput.type === 'tool-error') {
+      console.error(`✗ ${toolCall.toolName}:`, toolOutput.error instanceof Error ? toolOutput.error.message : toolOutput.error);
+    }
   },
 }).finally(closeDb);
 
