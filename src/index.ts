@@ -12,10 +12,13 @@ import { createTools } from './tools.js';
 const TOOL_STEPS = 10;
 const MAX_STEPS = TOOL_STEPS + 1;
 
+// Most severe first: the terminal output is sorted in this order.
+const SEVERITIES = ['blocker', 'major', 'minor'] as const;
+
 const findingFields = {
   file: z.string().describe('Path of the changed file, as in the diff'),
   line: z.number().int().describe('The line number shown before "|" in the diff, copied as is'),
-  severity: z.enum(['blocker', 'major', 'minor']),
+  severity: z.enum(SEVERITIES),
   problem: z.string().describe('What is wrong, in one or two sentences'),
   fix: z.string().describe('The suggested fix, with code if it helps'),
 };
@@ -48,11 +51,12 @@ const { values } = parseArgs({
   options: {
     diff: { type: 'string' },
     repo: { type: 'string' },
+    json: { type: 'boolean', default: false },
   },
 });
 
 if (!values.diff || !values.repo) {
-  console.error('Usage: npx tsx src/index.ts --diff <file> --repo <dir>');
+  console.error('Usage: npx tsx src/index.ts --diff <file> --repo <dir> [--json]');
   process.exit(1);
 }
 
@@ -116,4 +120,25 @@ if (rejected.length > 0) {
 }
 
 const findings = output.findings.filter((finding) => !citesUnretrievedRule(finding));
-console.log(JSON.stringify({ ...output, findings }, null, 2));
+
+const FIX_INDENT = ' '.repeat(6);
+
+const formatFinding = (finding: Finding): string => {
+  const source = finding.kind === 'rule' ? finding.ruleId : finding.kind;
+  const fix = finding.fix.replaceAll('\n', `\n${FIX_INDENT}     `);
+  return `  ${finding.severity.toUpperCase()}  line ${finding.line}  [${source}]  ${finding.problem}\n${FIX_INDENT}fix: ${fix}`;
+};
+
+// Most severe first, then by line; grouping keeps that order, so the file with the worst finding comes first.
+const formatReview = (summary: string, reviewFindings: Finding[]): string => {
+  const sorted = reviewFindings.toSorted(
+    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || a.line - b.line,
+  );
+  const sections = [...Map.groupBy(sorted, ({ file }) => file)].map(([file, fileFindings]) =>
+    [file, ...fileFindings.map(formatFinding)].join('\n'),
+  );
+  return [summary, ...(sections.length > 0 ? sections : ['No findings.'])].join('\n\n');
+};
+
+// --json is the machine-readable contract (MCP server, evals); the default is for a human in the terminal.
+console.log(values.json ? JSON.stringify({ ...output, findings }, null, 2) : formatReview(output.summary, findings));
