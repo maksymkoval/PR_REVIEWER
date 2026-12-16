@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "index-rules": "tsx src/indexRules.ts",
     "test": "vitest run",
-    "eval": "tsx src/evals/run.ts"
+    "eval": "tsx src/evals/run.ts",
+    "mcp": "tsx src/mcp.ts"
   },
   "repository": {
     "type": "git",
@@ -23,6 +24,7 @@
   "type": "module",
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.115",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "ai": "^7.1.1",
     "dotenv": "^18.0.10",
     "pg": "^8.23.1",
