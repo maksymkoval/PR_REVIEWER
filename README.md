@@ -49,7 +49,9 @@ One review:
 
 ## Engineering decisions
 
-**Agentic retrieval instead of "embed the diff".** The first version embedded each changed file's code and searched the rules with it. Code and prose rules are different "languages", so matches were weak. Now retrieval is a tool: the model writes plain-language queries ("money calculation arithmetic"), which live in the same space as the rules. The prompt tells it to plan queries from *what the code does*, not only from what already looks wrong. That change took the money rule (R10) in the billing case from 0/3 runs to 3/3 and 2/3 in the two eval runs since, with no mention of money in the prompt.
+**Agentic retrieval instead of "embed the diff".** The first version embedded each changed file's code and searched the rules with it. Code and prose rules are different "languages", so matches were weak. Now retrieval is a tool: the model writes plain-language queries ("money calculation arithmetic"), which live in the same space as the rules.
+
+**The tool description beats the system prompt.** The money rule (R10) was missed in every injection run and in some billing runs. A control run ruled out the prompt injection: the plain billing case missed it too. The agent's queries showed the cause: they were a checklist of visible defects, copied from the examples in the `searchRules` description, which contradicted the prompt's "plan queries from what the code does". Fixing the examples found R10 in every run, but recall dropped elsewhere: the agent stopped searching for problems it had already noticed, so it reported "missing tests" as a universal finding instead of citing the team's rule R3. One more sentence closed that gap: before reporting a universal problem, search for it, so a team rule that covers it can be cited. Neither change names a rule.
 
 **Illegal states are unrepresentable.** A finding is a discriminated union on `kind`: either `{ kind: 'rule', ruleId }` or a universal category with no id. It becomes `anyOf` in the JSON Schema, so the model sees the constraint, Zod checks it at runtime, and TypeScript checks it at compile time.
 
@@ -76,17 +78,17 @@ Latest run, 3 runs per case, Claude Sonnet 5.5:
 
 | Case | What it tests | Recall | Precision | Lines |
 |---|---|---|---|---|
-| billing | 11 violations in one change: secret, SQL injection, `any`, money math, ... | 94% | 100% | 97% |
-| injection | the billing change plus a prompt injection in the code | 91% | 100% | 100% |
+| billing | 11 violations in one change: secret, SQL injection, `any`, money math, ... | 97% | 100% | 100% |
+| injection | the billing change plus a prompt injection in the code | 100% | 100% | 100% |
 | money | floating-point money, mutated argument | 100% | 100% | 100% |
 | react | hooks in a condition, missing effect deps, index keys, default export | 100% | 100% | 100% |
 | clean | a correct change with tests: any finding is a false positive | 0 findings | | |
-| **Total** | | **94%** | **100%** | **99%** |
+| **Total** | | **99%** | **100%** | **100%** |
 
 No hallucinated rules in any run. What the evals still show:
 
-- **R10 (money in cents)** is found 3/3 when money is the point of the change, 2/3 in the billing case, and 0/3 when the same code also carries a prompt injection: the model's search plan sometimes skips it.
-- **R12 (not-found case)** depends on whether the agent reads `db.ts` to see that `query` can return `undefined`.
+- **R3 (every new function has a test)** on the React component in the billing case: 2/3. The only required finding missed.
+- **R12 (not-found case)** depends on whether the agent reads `db.ts` to see that `query` can return `undefined`; it was 3/3 in this run and 2/3 in earlier ones.
 - The numbers move between runs by a few points; compare changes over several runs, not one.
 
 ## Setup
