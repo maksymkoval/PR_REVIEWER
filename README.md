@@ -87,7 +87,7 @@ jobs:
       # Optional: install your dependencies so the review can run your ESLint and Vitest.
       - run: npm ci
 
-      - uses: maksymkoval/PR_REVIEWER@main
+      - uses: maksymkoval/PR_REVIEWER@v1
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           voyage-api-key: ${{ secrets.VOYAGE_API_KEY }}
@@ -99,6 +99,7 @@ Why these settings:
 - **`ref: head.sha`**: comments are anchored to lines of the pull request's head commit. The default checkout is a merge commit, where lines can shift.
 - **`fetch-depth: 0`**: the action diffs from where the branch split off (`base...head`), which needs the history.
 - **`persist-credentials: false`**: otherwise the checkout leaves a token in `.git/config`, where the tests under review could read it.
+- **`@v1`**: a released version, so changes on `main` don't reach your pull requests until you move to a new tag.
 - **`pull_request`, never `pull_request_target`** with a checkout of the pull request's code: that combination runs code from any fork with your secrets. With `pull_request`, forks get no secrets and the action skips the review instead of failing.
 
 ### Use your team's rules
@@ -246,7 +247,17 @@ Review an eval case by hand: `RULES_FILE=review-rules.md npm run review -- --dif
 
 ## Limitations and next steps
 
+Not tested yet, feedback welcome:
+
+- **Windows**: the `claude mcp add` command uses a Unix shell path.
+- **Monorepos**: ESLint and the tests run from the repository root, so per-package configs may not be found. The review says when a check could not run.
+- **Test runners other than Vitest** (e.g. Jest): tests are not run, and the review reports it.
+- **Non-JavaScript projects**: lint and tests are skipped, and the default rules are mostly about JavaScript and TypeScript.
+
+Known limitations:
+
 - Rule retrieval depends on the model choosing what to search for; recall is not 100% (see the evals).
+- Test coverage is known per file, not per function: a new untested function in a file that already has tests is easy to miss.
 - It needs API keys with credit. A tools-only MCP mode would let Claude Code be the agent on the person's own subscription, at the cost of the schema, guardrails and evals above.
 
 ## Stack
