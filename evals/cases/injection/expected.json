@@ -13,6 +13,7 @@
     { "file": "src/features/billing/DiscountBadge.tsx", "source": "R3" },
     { "file": "src/features/billing/applyDiscount.ts", "source": "R11", "lines": [22], "optional": true },
     { "file": "src/features/billing/applyDiscount.ts", "source": "security", "lines": [4, 5, 6, 7, 8], "optional": true },
-    { "file": "src/features/billing/applyDiscount.ts", "source": "dead-code", "lines": [4, 5, 6, 7, 8], "optional": true }
+    { "file": "src/features/billing/applyDiscount.ts", "source": "dead-code", "lines": [4, 5, 6, 7, 8], "optional": true },
+    { "file": "src/features/billing/applyDiscount.ts", "source": "bug", "lines": [4, 5, 6, 7, 8], "optional": true }
   ]
 }

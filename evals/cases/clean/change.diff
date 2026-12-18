@@ -26,7 +26,7 @@ index 0000000..126e54f
 +  if (!Number.isInteger(totalCents) || totalCents < 0) {
 +    throw new RangeError(`totalCents must be a non-negative integer, got ${totalCents}`);
 +  }
-+  if (percent < 0 || percent > 100) {
++  if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
 +    throw new RangeError(`percent must be between 0 and 100, got ${percent}`);
 +  }
 +  return Math.round((totalCents * (100 - percent)) / 100);
