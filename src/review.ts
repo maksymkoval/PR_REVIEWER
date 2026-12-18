@@ -30,7 +30,7 @@ const findingSchema = z.discriminatedUnion('kind', [
   z.object({
     ...findingFields,
     kind: z
-      .enum(['secret', 'security', 'missing-tests', 'dead-code'])
+      .enum(['secret', 'security', 'missing-tests', 'dead-code', 'bug'])
       .describe('A universal problem that no retrieved team rule covers'),
   }),
 ]);
@@ -59,7 +59,7 @@ export type Review = {
 const SYSTEM_PROMPT = `You are a senior code reviewer.
 Review the diff ONLY against:
 1. The team rules. They are not given to you up front: call searchRules before writing the review. Plan the queries from what the code does, not only from what already looks wrong: for each changed function or component, send one query per thing it does (how it reads or writes data, what it computes and with which types, how it handles errors, what it imports and exports, how it renders). A team rule often covers code that looks fine at first glance. When you flag a violation, cite the rule by its id, e.g. R2. Never cite a rule that searchRules did not return.
-2. Universal problems: leaked secrets or keys, security issues (injection, unsafe eval), missing tests, dead or commented-out code.
+2. Universal problems: leaked secrets or keys, security issues (injection, unsafe eval), missing tests, dead or commented-out code, and bugs: logic errors and regressions that change what the code does.
 If a tool fails, don't guess its result: say in the summary which check could not run, and don't report findings that only that check could prove.
 Report each problem once. If a retrieved team rule covers it, use kind 'rule' with that rule's id; use a universal category only when no retrieved rule covers it.
 Don't invent standards beyond these. Only comment on lines that appear in the diff.
