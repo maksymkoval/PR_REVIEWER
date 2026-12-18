@@ -72,8 +72,8 @@ for (const [index, evalCase] of cases.entries()) {
   const completed = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
   const failures = settled.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
   // Only runs where every tool worked measure the agent; the rest measure the infrastructure.
-  const reviews = completed.filter(({ toolErrors }) => toolErrors.length === 0);
-  const degraded = completed.filter(({ toolErrors }) => toolErrors.length > 0);
+  const reviews = completed.filter(({ failedChecks }) => failedChecks.length === 0);
+  const degraded = completed.filter(({ failedChecks }) => failedChecks.length > 0);
   const scores: RunScore[] = reviews.map(({ findings }) => scoreRun(evalCase.expected, findings));
 
   // Recall and line accuracy count required findings only; optional ones only keep precision honest.
@@ -99,7 +99,7 @@ for (const [index, evalCase] of cases.entries()) {
   console.log(`\n=== ${evalCase.name}: ${reviews.length}/${settled.length} runs scored`);
   for (const failure of failures) console.log(`  failed run: ${failure instanceof Error ? failure.message : String(failure)}`);
   if (degraded.length > 0) {
-    const failedTools = Map.groupBy(degraded.flatMap(({ toolErrors }) => toolErrors), (name) => name);
+    const failedTools = Map.groupBy(degraded.flatMap(({ failedChecks }) => failedChecks), (name) => name);
     const toolSummary = [...failedTools].map(([name, list]) => `${name} ×${list.length}`).join(', ');
     console.log(`  degraded runs (not scored): ${degraded.length}, tool errors: ${toolSummary}`);
   }

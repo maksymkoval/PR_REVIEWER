@@ -51,9 +51,9 @@ export type Review = {
   findings: Finding[];
   // Findings the model produced but we dropped because they cite a rule searchRules never returned.
   rejected: RuleFinding[];
-  // Names of tool calls that failed. A review with tool errors is degraded: it says more about
-  // the infrastructure (rate limits, missing packages) than about the agent.
-  toolErrors: string[];
+  // Checks that failed to run, each named once. A review with failed checks is degraded: it says more
+  // about the infrastructure (rate limits, missing packages) than about the agent.
+  failedChecks: string[];
 };
 
 const SYSTEM_PROMPT = `You are a senior code reviewer.
@@ -73,6 +73,10 @@ You have no tool calls left. Write the review now from what you have gathered so
 In the summary, say which checks you did not get to (e.g. rules not searched, lint or tests not run).`;
 
 // Reviews a diff against a repository that already contains the change.
+// Tools whose failure means a check did not happen. A failed readFile is not one: it only gathers
+// context, and the model usually corrects the path on the next step.
+const CHECKS = new Set(['searchRules', 'runEslint', 'runTests']);
+
 const REQUIRED_KEYS = ['ANTHROPIC_API_KEY', 'VOYAGE_API_KEY'] as const;
 
 // A missing key is a setup mistake, not a transient tool failure: fail before the review starts. Otherwise
@@ -128,8 +132,12 @@ export const reviewDiff = async ({ diff, repoPath }: { diff: string; repoPath: s
     summary: output.summary,
     findings: output.findings.filter((finding) => !citesUnretrievedRule(finding)),
     rejected: output.findings.filter(citesUnretrievedRule),
-    toolErrors: steps
-      .flatMap((step) => step.content)
-      .flatMap((part) => (part.type === 'tool-error' ? [part.toolName] : [])),
+    failedChecks: [
+      ...new Set(
+        steps
+          .flatMap((step) => step.content)
+          .flatMap((part) => (part.type === 'tool-error' && CHECKS.has(part.toolName) ? [part.toolName] : [])),
+      ),
+    ],
   };
 };

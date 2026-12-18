@@ -27,7 +27,7 @@ export const toGithubReview = (review: Review, diff: string, commitId: string): 
     '### PR Reviewer',
     review.summary,
     elsewhere.length > 0 ? `**Findings outside the changed lines**\n\n${elsewhere.map(listItem).join('\n')}` : '',
-    review.toolErrors.length > 0 ? `_Checks that failed to run: ${review.toolErrors.join(', ')}._` : '',
+    review.failedChecks.length > 0 ? `_Checks that failed to run: ${review.failedChecks.join(', ')}._` : '',
   ]
     .filter(Boolean)
     .join('\n\n');

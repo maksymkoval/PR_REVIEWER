@@ -21,11 +21,11 @@ const finding = (line: number): Finding => ({
   ruleId: 'R10',
 });
 
-const review = (findings: Finding[], toolErrors: string[] = []): Review => ({
+const review = (findings: Finding[], failedChecks: string[] = []): Review => ({
   summary: 'Summary.',
   findings,
   rejected: [],
-  toolErrors,
+  failedChecks,
 });
 
 describe('toGithubReview', () => {
