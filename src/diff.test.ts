@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { numberDiffLines } from './diff.js';
+import { commentableLines, numberDiffLines } from './diff.js';
 
 describe('numberDiffLines', () => {
   it('numbers added and context lines by their line in the new file, and leaves removed lines unnumbered', () => {
@@ -61,6 +61,44 @@ describe('numberDiffLines', () => {
         '@@ -0,0 +1,1 @@',
         '+   1 | third',
       ].join('\n'),
+    );
+  });
+});
+
+describe('commentableLines', () => {
+  it('collects added and context lines per file, but not removed lines or deleted files', () => {
+    const diff = [
+      'diff --git a/src/a.ts b/src/a.ts',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@ -10,3 +10,3 @@',
+      ' const kept = 1;',
+      '-const removed = 2;',
+      '+const added = 2;',
+      ' const alsoKept = 3;',
+      '@@ -40,1 +40,2 @@',
+      ' const far = 4;',
+      '+const new = 5;',
+      'diff --git a/src/gone.ts b/src/gone.ts',
+      'deleted file mode 100644',
+      '--- a/src/gone.ts',
+      '+++ /dev/null',
+      '@@ -1,1 +0,0 @@',
+      '-const gone = 1;',
+      'diff --git a/src/b.ts b/src/b.ts',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ b/src/b.ts',
+      '@@ -0,0 +1,2 @@',
+      '+line one',
+      '+line two',
+    ].join('\n');
+
+    expect(commentableLines(diff)).toEqual(
+      new Map([
+        ['src/a.ts', new Set([10, 11, 12, 40, 41])],
+        ['src/b.ts', new Set([1, 2])],
+      ]),
     );
   });
 });
