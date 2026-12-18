@@ -77,8 +77,10 @@ const REQUIRED_KEYS = ['ANTHROPIC_API_KEY', 'VOYAGE_API_KEY'] as const;
 
 // A missing key is a setup mistake, not a transient tool failure: fail before the review starts. Otherwise
 // a missing embedding key would only fail searchRules, and the review would silently skip the team rules.
+export const missingApiKeys = () => REQUIRED_KEYS.filter((key) => !process.env[key]);
+
 const assertApiKeys = () => {
-  const missing = REQUIRED_KEYS.filter((key) => !process.env[key]);
+  const missing = missingApiKeys();
   if (missing.length > 0) {
     throw new Error(`Missing ${missing.join(' and ')}. Copy .env.example to .env in the PR Reviewer folder and fill in the keys.`);
   }
