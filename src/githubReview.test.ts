@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toGithubReview } from './githubReview.js';
+import { MARKER, toGithubReview } from './githubReview.js';
 import type { Finding, Review } from './review.js';
 
 const diff = [
@@ -34,7 +34,7 @@ describe('toGithubReview', () => {
 
     expect(result.commit_id).toBe('abc123');
     expect(result.comments).toEqual([
-      { path: 'src/a.ts', line: 2, side: 'RIGHT', body: '**MAJOR** · R10: Problem.\n\n**Fix:** Fix it.' },
+      { path: 'src/a.ts', line: 2, side: 'RIGHT', body: `**MAJOR** · R10: Problem.\n\n**Fix:** Fix it.\n${MARKER}` },
     ]);
     expect(result.body).toContain('Summary.');
     expect(result.body).toContain('`src/a.ts:30` **MAJOR** · R10: Problem.');
@@ -45,6 +45,6 @@ describe('toGithubReview', () => {
     const result = toGithubReview(review([]), diff, 'abc123');
 
     expect(result.comments).toEqual([]);
-    expect(result.body).toBe('### PR Reviewer\n\nSummary.');
+    expect(result.body).toBe(`### PR Reviewer\n\nSummary.\n\n${MARKER}`);
   });
 });

@@ -8,9 +8,13 @@ export type GithubReview = {
   comments: { path: string; line: number; side: 'RIGHT'; body: string }[];
 };
 
+// Hidden in the rendered comment. It marks what this tool posted, so the next run can replace it.
+export const MARKER = '<!-- pr-reviewer -->';
+
 const findingTitle = (finding: Finding) => `**${finding.severity.toUpperCase()}** · ${findingSource(finding)}`;
 
-const commentBody = (finding: Finding) => `${findingTitle(finding)}: ${finding.problem}\n\n**Fix:** ${finding.fix}`;
+const commentBody = (finding: Finding) =>
+  `${findingTitle(finding)}: ${finding.problem}\n\n**Fix:** ${finding.fix}\n${MARKER}`;
 
 const listItem = (finding: Finding) =>
   `- \`${finding.file}:${finding.line}\` ${findingTitle(finding)}: ${finding.problem}\n  **Fix:** ${finding.fix}`;
@@ -28,6 +32,7 @@ export const toGithubReview = (review: Review, diff: string, commitId: string): 
     review.summary,
     elsewhere.length > 0 ? `**Findings outside the changed lines**\n\n${elsewhere.map(listItem).join('\n')}` : '',
     review.failedChecks.length > 0 ? `_Checks that failed to run: ${review.failedChecks.join(', ')}._` : '',
+    MARKER,
   ]
     .filter(Boolean)
     .join('\n\n');
