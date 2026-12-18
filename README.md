@@ -1,5 +1,7 @@
 # PR Reviewer
 
+[![CI](https://github.com/maksymkoval/PR_REVIEWER/actions/workflows/ci.yml/badge.svg)](https://github.com/maksymkoval/PR_REVIEWER/actions/workflows/ci.yml)
+
 An AI agent that reviews your changes against **your team's own rules**. It retrieves the rules that apply to the change, runs the repo's linter and tests for facts, and returns structured findings: file, line, the rule it applies, the problem, and a fix.
 
 It runs from Claude Code (as an MCP server), as a GitHub Action that comments on pull requests, or from the command line. See it on a [demo pull request](https://github.com/maksymkoval/PR_REVIEWER/pull/1/files).
