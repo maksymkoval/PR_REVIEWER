@@ -26,3 +26,5 @@ jobs:
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           voyage-api-key: ${{ secrets.VOYAGE_API_KEY }}
+          # The demo team's rules, which the demo pull request violates on purpose.
+          rules-file: review-rules.md

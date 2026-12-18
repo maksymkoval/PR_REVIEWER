@@ -103,7 +103,7 @@ Why these settings:
 
 ### Use your team's rules
 
-By default the agent reviews against a sample rule set ([review-rules.md](review-rules.md)). To make the review useful, give it **your** rules: a markdown file with one `## ` section per rule.
+By default the agent uses [default-rules.md](default-rules.md): rules almost any team agrees on, such as parameterized queries, money in integer cents, no swallowed errors, the rules of hooks and accessible controls. To review against your team's own conventions, write **your** rules: a markdown file with one `## ` section per rule.
 
 ```markdown
 ## T1. Use design tokens
@@ -149,7 +149,7 @@ Most useful: false findings (the agent flags code that is fine) and problems it 
 
 The agent does not invent standards. A finding must come from one of two sources:
 
-1. **The team rules** ([review-rules.md](review-rules.md)), each with an id like `R8`. The model can only cite a rule that retrieval actually returned (checked in code, see below).
+1. **The team rules**: [default-rules.md](default-rules.md) unless you point it at your own file, each rule with an id like `U1`. The demo pull request and the evals use a sample team's stricter rules ([review-rules.md](review-rules.md), ids like `R8`). The model can only cite a rule that retrieval actually returned (checked in code, see below).
 2. **Universal problems**: leaked secrets, security issues, missing tests, dead code, and bugs (logic errors and regressions).
 
 Facts come from tools, not from the model's opinion: ESLint and the test runner run on the real files.
@@ -241,7 +241,7 @@ npm run eval -- --case money --runs 5
 npm run eval -- --concurrency 3           # if your embedding API limits allow it
 ```
 
-Review an eval case by hand: `npm run review -- --diff evals/cases/billing/change.diff --repo demo-repo --apply` (applies the diff to a temp copy of the demo repo). Unit tests: `npm test`.
+Review an eval case by hand: `RULES_FILE=review-rules.md npm run review -- --diff evals/cases/billing/change.diff --repo demo-repo --apply` (applies the diff to a temp copy of the demo repo). Unit tests: `npm test`.
 
 ## Limitations and next steps
 

@@ -11,7 +11,7 @@ const embeddingModel = voyage.embeddingModel(EMBEDDING_MODEL_ID);
 const EMBEDDING_MAX_RETRIES = 5;
 const TOP_K_PER_QUERY = 2;
 
-const DEFAULT_RULES_FILE = fileURLToPath(new URL('../review-rules.md', import.meta.url));
+const DEFAULT_RULES_FILE = fileURLToPath(new URL('../default-rules.md', import.meta.url));
 const INDEX_FILE = fileURLToPath(new URL('../.rules-index.json', import.meta.url));
 
 export type RuleChunk = { title: string; content: string };

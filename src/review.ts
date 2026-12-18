@@ -74,7 +74,6 @@ const OUT_OF_TOOLS_NOTE = `
 You have no tool calls left. Write the review now from what you have gathered so far.
 In the summary, say which checks you did not get to (e.g. rules not searched, lint or tests not run).`;
 
-// Reviews a diff against a repository that already contains the change.
 // Tools whose failure means a check did not happen. A failed readFile is not one: it only gathers
 // context, and the model usually corrects the path on the next step.
 const CHECKS = new Set(['searchRules', 'runEslint', 'runTests']);
@@ -98,6 +97,7 @@ const MAX_DIFF_CHARS = 60_000;
 
 export class DiffTooLargeError extends Error {}
 
+// Reviews a diff against a repository that already contains the change.
 export const reviewDiff = async ({ diff: fullDiff, repoPath }: { diff: string; repoPath: string }): Promise<Review> => {
   assertApiKeys();
   const { diff, skipped: skippedFiles } = withoutGeneratedFiles(fullDiff);

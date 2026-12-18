@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { findingSource, reviewDiff } from '../review.js';
@@ -9,6 +10,8 @@ import { type ExpectedFinding, expectedFindingSchema, type RunScore, scoreRun } 
 
 const CASES_DIR = 'evals/cases';
 const BASE_REPO = 'demo-repo';
+// The cases expect the demo team's rules (R1, R2, ...), whatever RULES_FILE the .env sets for reviews.
+process.env.RULES_FILE = fileURLToPath(new URL('../../review-rules.md', import.meta.url));
 
 const { values } = parseArgs({
   options: {
