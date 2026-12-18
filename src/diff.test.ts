@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commentableLines, numberDiffLines } from './diff.js';
+import { commentableLines, numberDiffLines, withoutGeneratedFiles } from './diff.js';
 
 describe('numberDiffLines', () => {
   it('numbers added and context lines by their line in the new file, and leaves removed lines unnumbered', () => {
@@ -100,5 +100,38 @@ describe('commentableLines', () => {
         ['src/b.ts', new Set([1, 2])],
       ]),
     );
+  });
+});
+
+describe('withoutGeneratedFiles', () => {
+  const file = (path: string, body = ['@@ -1,1 +1,1 @@', '-old', '+new']) =>
+    [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, ...body, ''].join('\n');
+
+  it('drops lockfiles, generated output and binary files, and keeps the code', () => {
+    const code = file('src/a.ts');
+    const diff = [
+      code,
+      file('package-lock.json'),
+      file('apps/web/pnpm-lock.yaml'),
+      file('dist/index.js'),
+      file('src/__snapshots__/a.test.ts.snap'),
+      file('assets/logo.png', ['Binary files a/assets/logo.png and b/assets/logo.png differ']),
+    ].join('');
+
+    expect(withoutGeneratedFiles(diff)).toEqual({
+      diff: code,
+      skipped: [
+        'package-lock.json',
+        'apps/web/pnpm-lock.yaml',
+        'dist/index.js',
+        'src/__snapshots__/a.test.ts.snap',
+        'assets/logo.png',
+      ],
+    });
+  });
+
+  it('keeps files whose names only look similar', () => {
+    const diff = file('src/build-info.ts') + file('src/lockfile.ts');
+    expect(withoutGeneratedFiles(diff)).toEqual({ diff, skipped: [] });
   });
 });

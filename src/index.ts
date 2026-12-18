@@ -21,7 +21,7 @@ if (!values.diff || !values.repo) {
 
 const diff = await readFile(values.diff, 'utf8');
 const review = (repoPath: string) => reviewDiff({ diff, repoPath });
-const { summary, findings, rejected } = await (values.apply
+const { summary, findings, rejected, skippedFiles } = await (values.apply
   ? withAppliedDiff(values.repo, diff, review)
   : review(values.repo)
 );
@@ -45,8 +45,9 @@ const formatReview = (reviewFindings: Finding[]): string => {
   const sections = [...Map.groupBy(sorted, ({ file }) => file)].map(([file, fileFindings]) =>
     [file, ...fileFindings.map(formatFinding)].join('\n'),
   );
-  return [summary, ...(sections.length > 0 ? sections : ['No findings.'])].join('\n\n');
+  const skipped = skippedFiles.length > 0 ? [`Not reviewed (generated or binary): ${skippedFiles.join(', ')}`] : [];
+  return [summary, ...skipped, ...(sections.length > 0 ? sections : ['No findings.'])].join('\n\n');
 };
 
 // --json is the machine-readable contract (MCP server, evals); the default is for a human in the terminal.
-console.log(values.json ? JSON.stringify({ summary, findings }, null, 2) : formatReview(findings));
+console.log(values.json ? JSON.stringify({ summary, findings, skippedFiles }, null, 2) : formatReview(findings));

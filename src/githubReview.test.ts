@@ -25,6 +25,7 @@ const review = (findings: Finding[], failedChecks: string[] = []): Review => ({
   summary: 'Summary.',
   findings,
   rejected: [],
+  skippedFiles: [],
   failedChecks,
 });
 

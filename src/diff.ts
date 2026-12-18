@@ -61,3 +61,28 @@ export const commentableLines = (diff: string): Map<string, Set<number>> => {
   }
   return linesByFile;
 };
+
+// Files that change in a pull request but are not written by hand: lockfiles, minified or generated
+// output, snapshots. A dependency bump alone can add thousands of lockfile lines, which would cost
+// more than the rest of the review and pull the model's attention away from the code.
+const GENERATED_FILE = [
+  /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|Gemfile\.lock|composer\.lock|go\.sum)$/,
+  /\.(min\.js|min\.css|map|snap)$/,
+  /(^|\/)(dist|build|coverage)\//,
+];
+const FILE_HEADER = /^diff --git a\/.+ b\/(.+)$/m;
+const BINARY = /^Binary files .* differ$/m;
+
+// Splits the diff by file and drops generated and binary files, returning their paths so the review can
+// say what it skipped.
+export const withoutGeneratedFiles = (diff: string): { diff: string; skipped: string[] } => {
+  const files = diff.split(/^(?=diff --git )/m);
+  const isSkipped = (file: string) => {
+    const path = FILE_HEADER.exec(file)?.[1];
+    return path !== undefined && (BINARY.test(file) || GENERATED_FILE.some((pattern) => pattern.test(path)));
+  };
+  return {
+    diff: files.filter((file) => !isSkipped(file)).join(''),
+    skipped: files.filter(isSkipped).map((file) => FILE_HEADER.exec(file)?.[1] ?? ''),
+  };
+};

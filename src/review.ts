@@ -1,7 +1,7 @@
 import { generateText, isStepCount, Output } from 'ai';
 import { anthropic } from '@ai-sdk/anthropic';
 import { z } from 'zod';
-import { numberDiffLines } from './diff.js';
+import { numberDiffLines, withoutGeneratedFiles } from './diff.js';
 import { createTools } from './tools.js';
 
 // Tool-calling steps, plus one final step in which the model writes the structured review.
@@ -51,6 +51,8 @@ export type Review = {
   findings: Finding[];
   // Findings the model produced but we dropped because they cite a rule searchRules never returned.
   rejected: RuleFinding[];
+  // Generated and binary files that changed but were not reviewed (lockfiles, build output, ...).
+  skippedFiles: string[];
   // Checks that failed to run, each named once. A review with failed checks is degraded: it says more
   // about the infrastructure (rate limits, missing packages) than about the agent.
   failedChecks: string[];
@@ -90,8 +92,30 @@ const assertApiKeys = () => {
   }
 };
 
-export const reviewDiff = async ({ diff, repoPath }: { diff: string; repoPath: string }): Promise<Review> => {
+// About 15k tokens. Every agent step resends the diff, so cost grows with it, and in a much larger change
+// the agent can't search, lint and read context for everything within its step budget.
+const MAX_DIFF_CHARS = 60_000;
+
+export class DiffTooLargeError extends Error {}
+
+export const reviewDiff = async ({ diff: fullDiff, repoPath }: { diff: string; repoPath: string }): Promise<Review> => {
   assertApiKeys();
+  const { diff, skipped: skippedFiles } = withoutGeneratedFiles(fullDiff);
+  if (!diff.trim()) {
+    return {
+      summary: 'Nothing to review: only generated or binary files changed.',
+      findings: [],
+      rejected: [],
+      skippedFiles,
+      failedChecks: [],
+    };
+  }
+  if (diff.length > MAX_DIFF_CHARS) {
+    throw new DiffTooLargeError(
+      `The change is too large to review well: ${Math.round(diff.length / 1000)}k characters of diff without generated files, the limit is ${MAX_DIFF_CHARS / 1000}k. Review it in smaller parts, e.g. a commit or a few files at a time.`,
+    );
+  }
+
   const { output, steps } = await generateText({
     model: anthropic('claude-sonnet-5-5'),
     system: SYSTEM_PROMPT,
@@ -132,6 +156,7 @@ export const reviewDiff = async ({ diff, repoPath }: { diff: string; repoPath: s
     summary: output.summary,
     findings: output.findings.filter((finding) => !citesUnretrievedRule(finding)),
     rejected: output.findings.filter(citesUnretrievedRule),
+    skippedFiles,
     failedChecks: [
       ...new Set(
         steps

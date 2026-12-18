@@ -32,6 +32,7 @@ export const toGithubReview = (review: Review, diff: string, commitId: string): 
     review.summary,
     elsewhere.length > 0 ? `**Findings outside the changed lines**\n\n${elsewhere.map(listItem).join('\n')}` : '',
     review.failedChecks.length > 0 ? `_Checks that failed to run: ${review.failedChecks.join(', ')}._` : '',
+    review.skippedFiles.length > 0 ? `_Not reviewed (generated or binary): ${review.skippedFiles.join(', ')}._` : '',
     MARKER,
   ]
     .filter(Boolean)

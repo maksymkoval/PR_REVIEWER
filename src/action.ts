@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { MARKER, toGithubReview } from './githubReview.js';
-import { missingApiKeys, reviewDiff } from './review.js';
+import { DiffTooLargeError, missingApiKeys, reviewDiff } from './review.js';
 
 // Entry point of the GitHub Action: reviews the pull request that triggered the workflow and posts the
 // findings as one review. GITHUB_* variables are set by the Actions runner, the keys by action.yml.
@@ -45,8 +45,16 @@ if (!diff.trim()) {
   process.exit(0);
 }
 
-const review = await reviewDiff({ diff, repoPath });
-const githubReview = toGithubReview(review, diff, head.sha);
+// A change too large to review is reported on the pull request, where its author will see it, not only
+// in the workflow log.
+const review = await reviewDiff({ diff, repoPath }).catch((error: unknown) => {
+  if (error instanceof DiffTooLargeError) return error;
+  throw error;
+});
+const githubReview =
+  review instanceof DiffTooLargeError
+    ? { commit_id: head.sha, event: 'COMMENT', body: `### PR Reviewer\n\n${review.message}\n\n${MARKER}`, comments: [] }
+    : toGithubReview(review, diff, head.sha);
 
 const repoApi = `${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${env('GITHUB_REPOSITORY')}`;
 const token = env('GITHUB_TOKEN');
@@ -98,5 +106,7 @@ for (const old of reviews) {
 }
 
 console.log(
-  `PR Reviewer: ${review.findings.length} findings, ${githubReview.comments.length} inline. ${review.summary}`,
+  review instanceof DiffTooLargeError
+    ? `PR Reviewer: ${review.message}`
+    : `PR Reviewer: ${review.findings.length} findings, ${githubReview.comments.length} inline. ${review.summary}`,
 );
