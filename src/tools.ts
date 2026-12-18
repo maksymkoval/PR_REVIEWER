@@ -49,9 +49,84 @@ const runInRepo = (repoRoot: string, args: string[]) =>
     );
   });
 
-const pathsSchema = z.object({
-  paths: z.array(z.string()).min(1).describe('Paths relative to the repository root'),
-});
+
+// The repository's own ESLint config on the given files: objective violations (file, line, rule).
+const lintFiles = async (repoRoot: string, paths: string[]) => {
+  const files = paths.map((path) => resolveInsideRepo(repoRoot, path));
+  const { stdout, stderr } = await runInRepo(repoRoot, ['eslint', '--format', 'json', ...files]);
+  if (!stdout) throw new Error(`ESLint failed: ${stderr}`);
+
+  const report: EslintFileResult[] = JSON.parse(stdout);
+  return report.flatMap(({ filePath, messages }) =>
+    messages.map(({ line, ruleId, message }) => ({ file: relative(repoRoot, filePath), line, rule: ruleId, message })),
+  );
+};
+
+// The tests that import the given files (vitest related): how many cover them and which fail.
+const testFiles = async (repoRoot: string, paths: string[]) => {
+  const files = paths.map((path) => resolveInsideRepo(repoRoot, path));
+  const outputDir = await mkdtemp(join(tmpdir(), 'pr-reviewer-'));
+  const outputFile = join(outputDir, 'report.json');
+
+  try {
+    const { stderr } = await runInRepo(repoRoot, [
+      'vitest', 'related', '--run', '--passWithNoTests',
+      '--reporter=json', `--outputFile=${outputFile}`, ...files,
+    ]);
+    const report: VitestReport = JSON.parse(
+      await readFile(outputFile, 'utf8').catch(() => {
+        throw new Error(`Vitest failed: ${stderr}`);
+      }),
+    );
+    return {
+      totalTests: report.numTotalTests,
+      failedTests: report.numFailedTests,
+      failures: report.testResults
+        .flatMap(({ assertionResults }) => assertionResults)
+        .filter(({ status }) => status === 'failed')
+        .map(({ fullName, failureMessages }) => ({ test: fullName, error: failureMessages[0]?.split('\n')[0] })),
+    };
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+  }
+};
+
+const JS_FILE = /\.[cm]?[jt]sx?$/;
+
+export type CheckResult<T> = { ok: true; result: T } | { ok: false; error: string };
+const settle = <T>(promise: Promise<T>): Promise<CheckResult<T>> =>
+  promise.then(
+    (result) => ({ ok: true, result }),
+    (error: unknown) => ({ ok: false, error: error instanceof Error ? error.message : String(error) }),
+  );
+
+// Lint and tests run in code on every review, not when the model decides to: they are the review's
+// objective facts, and leaving them to the model meant some reviews had them and some didn't.
+const TEST_RUNS_IN_PARALLEL = 4;
+
+// One test run per changed file, so the model knows which files have no test, not only that some don't.
+const testEachFile = async (repoRoot: string, files: string[]) => {
+  const results: { file: string; totalTests: number; failedTests: number; failures: { test: string; error?: string }[] }[] = [];
+  for (let start = 0; start < files.length; start += TEST_RUNS_IN_PARALLEL) {
+    const batch = files.slice(start, start + TEST_RUNS_IN_PARALLEL);
+    results.push(...(await Promise.all(batch.map(async (file) => ({ file, ...(await testFiles(repoRoot, [file])) })))));
+  }
+  // A test that covers several changed files fails in each of their runs: report it once.
+  const failures = [...new Map(results.flatMap((result) => result.failures).map((failure) => [failure.test, failure])).values()];
+  return {
+    coverage: results.map(({ file, totalTests }) => ({ file, testsCoveringIt: totalTests })),
+    failedTests: failures.length,
+    failures,
+  };
+};
+
+export const runChecks = async (repoPath: string, changedFiles: string[]) => {
+  const repoRoot = resolve(repoPath);
+  const files = changedFiles.filter((file) => JS_FILE.test(file));
+  if (files.length === 0) return undefined;
+  const [eslint, tests] = await Promise.all([settle(lintFiles(repoRoot, files)), settle(testEachFile(repoRoot, files))]);
+  return { eslint, tests };
+};
 
 export const createTools = (repoPath: string) => {
   const repoRoot = resolve(repoPath);
@@ -76,60 +151,6 @@ export const createTools = (repoPath: string) => {
         path: z.string().describe('Path relative to the repository root, e.g. src/lib/db.ts'),
       }),
       execute: async ({ path }) => readFile(resolveInsideRepo(repoRoot, path), 'utf8'),
-    }),
-
-    runEslint: tool({
-      description:
-        "Run the repository's own ESLint config on the given files. Returns objective lint violations (file, line, rule). Run it on the changed files and treat its output as facts.",
-      inputSchema: pathsSchema,
-      execute: async ({ paths }) => {
-        const files = paths.map((path) => resolveInsideRepo(repoRoot, path));
-        const { stdout, stderr } = await runInRepo(repoRoot, ['eslint', '--format', 'json', ...files]);
-        if (!stdout) throw new Error(`ESLint failed: ${stderr}`);
-
-        const report: EslintFileResult[] = JSON.parse(stdout);
-        return report.flatMap(({ filePath, messages }) =>
-          messages.map(({ line, ruleId, message }) => ({
-            file: relative(repoRoot, filePath),
-            line,
-            rule: ruleId,
-            message,
-          })),
-        );
-      },
-    }),
-
-    runTests: tool({
-      description:
-        'Run the tests that import the given source files (vitest related). Returns how many tests cover them and which failed. totalTests = 0 means no test covers these files.',
-      inputSchema: pathsSchema,
-      execute: async ({ paths }) => {
-        const files = paths.map((path) => resolveInsideRepo(repoRoot, path));
-        const outputDir = await mkdtemp(join(tmpdir(), 'pr-reviewer-'));
-        const outputFile = join(outputDir, 'report.json');
-
-        try {
-          const { stderr } = await runInRepo(repoRoot, [
-            'vitest', 'related', '--run', '--passWithNoTests',
-            '--reporter=json', `--outputFile=${outputFile}`, ...files,
-          ]);
-          const report: VitestReport = JSON.parse(
-            await readFile(outputFile, 'utf8').catch(() => {
-              throw new Error(`Vitest failed: ${stderr}`);
-            }),
-          );
-          return {
-            totalTests: report.numTotalTests,
-            failedTests: report.numFailedTests,
-            failures: report.testResults
-              .flatMap(({ assertionResults }) => assertionResults)
-              .filter(({ status }) => status === 'failed')
-              .map(({ fullName, failureMessages }) => ({ test: fullName, error: failureMessages[0]?.split('\n')[0] })),
-          };
-        } finally {
-          await rm(outputDir, { recursive: true, force: true });
-        }
-      },
     }),
   };
 };

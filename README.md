@@ -162,21 +162,20 @@ flowchart LR
   EV[Eval runner<br/>src/evals/run.ts] --> R
   MCP[MCP server<br/>src/mcp.ts] --> R
   GA[GitHub Action<br/>src/action.ts] --> R
+  R --> C[ESLint + related tests<br/>run in code] --> REPO[repo under review]
   R[reviewDiff<br/>src/review.ts] --> LLM[Claude<br/>tool-calling loop]
   LLM --> T1[searchRules] --> IDX[(rule embeddings<br/>in memory, cached in a file)]
-  LLM --> T2[readFile]
-  LLM --> T3[runEslint]
-  LLM --> T4[runTests]
-  T2 & T3 & T4 --> REPO[repo under review]
+  LLM --> T2[readFile] --> REPO
   R --> G[guardrails<br/>schema + grounding check]
 ```
 
 One review:
 
 1. The diff is **numbered in code** (`+   9 | const KEY = ...`), so the model copies line numbers instead of counting them.
-2. The agent runs a tool loop (Vercel AI SDK, up to 10 tool steps): it searches the rules, lints and tests the changed files, and reads related modules.
-3. The last step returns a **Zod-validated object**, not free text.
-4. Code-level guardrails filter the result before anyone sees it.
+2. **ESLint and the tests that cover the changed files run in code** and their results go to the model with the diff.
+3. The agent runs a tool loop (Vercel AI SDK, up to 10 tool steps): it searches the rules and reads related modules.
+4. The last step returns a **Zod-validated object**, not free text.
+5. Code-level guardrails filter the result before anyone sees it.
 
 ## Engineering decisions
 
@@ -191,6 +190,8 @@ One review:
 **Illegal states are unrepresentable.** A finding is a discriminated union on `kind`: either `{ kind: 'rule', ruleId }` or a universal category with no id. It becomes `anyOf` in the JSON Schema, so the model sees the constraint, Zod checks it at runtime, and TypeScript checks it at compile time.
 
 **Grounding check in code, not in the prompt.** The prompt says "never cite a rule searchRules did not return", but that is a request. The code collects every rule id the tools actually returned (from the agent's steps) and drops any finding that cites another one.
+
+**What must always happen runs in code.** ESLint and the tests used to be tools the model could call. On a real project the agent ran the tests in one review, where 6 failing tests were its strongest evidence, and skipped them in the next. Now they run before the model on every review, which also saves the model steps. The tools left to the model are the ones that need judgment: which rules to search for and which files to read.
 
 **Tool errors are data.** A failing tool does not crash the run: the SDK hands the error to the model, the prompt says not to guess a failed check, and the review says which check could not run. A good error message matters: when ESLint and Vitest were missing, the agent checked for test files with `readFile` instead.
 

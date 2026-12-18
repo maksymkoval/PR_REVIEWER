@@ -31,7 +31,7 @@ const review = (findings: Finding[], failedChecks: string[] = []): Review => ({
 
 describe('toGithubReview', () => {
   it('comments inline on diff lines and lists the other findings in the body', () => {
-    const result = toGithubReview(review([finding(2), finding(30)], ['runTests']), diff, 'abc123');
+    const result = toGithubReview(review([finding(2), finding(30)], ['tests']), diff, 'abc123');
 
     expect(result.commit_id).toBe('abc123');
     expect(result.comments).toEqual([
@@ -39,7 +39,7 @@ describe('toGithubReview', () => {
     ]);
     expect(result.body).toContain('Summary.');
     expect(result.body).toContain('`src/a.ts:30` **MAJOR** · R10: Problem.');
-    expect(result.body).toContain('Checks that failed to run: runTests');
+    expect(result.body).toContain('Checks that failed to run: tests');
   });
 
   it('posts only the summary when there are no findings', () => {
