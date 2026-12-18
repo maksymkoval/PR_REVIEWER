@@ -39,8 +39,8 @@ server.registerTool(
       return { content: [{ type: 'text', text: `No changes between ${base} and the working tree in ${repoPath}.` }], isError: true };
     }
 
-    const { summary, findings, toolErrors } = await reviewDiff({ diff, repoPath });
-    return { content: [{ type: 'text', text: JSON.stringify({ summary, findings, toolErrors }, null, 2) }] };
+    const { summary, findings, failedChecks } = await reviewDiff({ diff, repoPath });
+    return { content: [{ type: 'text', text: JSON.stringify({ summary, findings, failedChecks }, null, 2) }] };
   },
 );
 

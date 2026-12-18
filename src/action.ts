@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { z } from 'zod';
-import { toGithubReview } from './githubReview.js';
+import { MARKER, toGithubReview } from './githubReview.js';
 import { missingApiKeys, reviewDiff } from './review.js';
 
 // Entry point of the GitHub Action: reviews the pull request that triggered the workflow and posts the
@@ -48,20 +48,53 @@ if (!diff.trim()) {
 const review = await reviewDiff({ diff, repoPath });
 const githubReview = toGithubReview(review, diff, head.sha);
 
-const response = await fetch(
-  `${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${env('GITHUB_REPOSITORY')}/pulls/${number}/reviews`,
-  {
-    method: 'POST',
+const repoApi = `${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${env('GITHUB_REPOSITORY')}`;
+const token = env('GITHUB_TOKEN');
+
+const github = async (method: string, path: string, body?: unknown): Promise<unknown> => {
+  const response = await fetch(`${repoApi}${path}`, {
+    method,
     headers: {
-      Authorization: `Bearer ${env('GITHUB_TOKEN')}`,
+      Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
     },
-    body: JSON.stringify(githubReview),
-  },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`GitHub API ${method} ${path} failed: ${response.status} ${await response.text()}`);
+  return response.status === 204 ? undefined : response.json();
+};
+
+const PAGE_SIZE = 100;
+const listAll = async <T>(path: string, item: z.ZodType<T>): Promise<T[]> => {
+  const all: T[] = [];
+  for (let page = 1; ; page++) {
+    const items = z.array(item).parse(await github('GET', `${path}?per_page=${PAGE_SIZE}&page=${page}`));
+    all.push(...items);
+    if (items.length < PAGE_SIZE) return all;
+  }
+};
+
+// Post first, then clean up: if posting fails, the pull request keeps the previous review.
+const posted = z.object({ id: z.number() }).parse(await github('POST', `/pulls/${number}/reviews`, githubReview));
+
+// Every push reviews the pull request again. Earlier inline comments are deleted, and earlier review bodies,
+// which GitHub doesn't let us delete, are replaced, so the pull request shows only the latest review.
+const SUPERSEDED = `_Superseded by a newer PR Reviewer review._\n${MARKER}`;
+const comments = await listAll(
+  `/pulls/${number}/comments`,
+  z.object({ id: z.number(), body: z.string(), pull_request_review_id: z.number().nullable() }),
 );
-if (!response.ok) {
-  throw new Error(`Posting the review failed: ${response.status} ${await response.text()}`);
+for (const comment of comments) {
+  if (comment.body.includes(MARKER) && comment.pull_request_review_id !== posted.id) {
+    await github('DELETE', `/pulls/comments/${comment.id}`);
+  }
+}
+const reviews = await listAll(`/pulls/${number}/reviews`, z.object({ id: z.number(), body: z.string() }));
+for (const old of reviews) {
+  if (old.body.includes(MARKER) && old.id !== posted.id && old.body !== SUPERSEDED) {
+    await github('PUT', `/pulls/${number}/reviews/${old.id}`, { body: SUPERSEDED });
+  }
 }
 
 console.log(
