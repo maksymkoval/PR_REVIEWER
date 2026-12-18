@@ -1,0 +1,28 @@
+name: PR review
+
+# pull_request, not pull_request_target: pull requests from forks get no secrets, so code from a fork
+# never runs next to the API keys. The action skips the review there instead of failing.
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The head commit, not the merge commit GitHub checks out by default: review comments are
+          # anchored to lines of the head commit.
+          ref: ${{ github.event.pull_request.head.sha }}
+          # The full history, to find where the pull request branched off.
+          fetch-depth: 0
+          # Don't leave the token in .git/config, where the tests under review could read it.
+          persist-credentials: false
+
+      - uses: ./
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          voyage-api-key: ${{ secrets.VOYAGE_API_KEY }}

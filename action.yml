@@ -1,0 +1,38 @@
+name: PR Reviewer
+description: Review a pull request against your team's rules and post the findings as review comments.
+
+inputs:
+  anthropic-api-key:
+    description: Anthropic API key. Store it as a repository secret.
+    required: true
+  voyage-api-key:
+    description: Voyage AI API key for rule search. Store it as a repository secret.
+    required: true
+  rules-file:
+    description: Path to your team's rules (markdown, one "## " section per rule), relative to the repository root. Defaults to the sample rules.
+    default: ''
+  github-token:
+    description: Token used to post the review. Needs pull-requests write permission.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install PR Reviewer
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --no-audit --no-fund
+
+    - name: Review the pull request
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        VOYAGE_API_KEY: ${{ inputs.voyage-api-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        RULES_FILE: ${{ inputs.rules-file && format('{0}/{1}', github.workspace, inputs.rules-file) || '' }}
+      run: npx tsx src/action.ts

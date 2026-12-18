@@ -50,7 +50,7 @@ const readCachedIndex = async (hash: string): Promise<IndexedRule[] | undefined>
 // A few dozen rules fit in memory, so there is no vector database: the rule embeddings are cached in a
 // file and recomputed only when the rules file or the embedding model changes.
 const buildIndex = async (): Promise<IndexedRule[]> => {
-  const markdown = await readFile(process.env.RULES_FILE ?? DEFAULT_RULES_FILE, 'utf8');
+  const markdown = await readFile(process.env.RULES_FILE || DEFAULT_RULES_FILE, 'utf8');
   const hash = createHash('sha256').update(EMBEDDING_MODEL_ID).update(markdown).digest('hex');
 
   const cached = await readCachedIndex(hash);
