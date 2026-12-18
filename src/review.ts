@@ -73,7 +73,19 @@ You have no tool calls left. Write the review now from what you have gathered so
 In the summary, say which checks you did not get to (e.g. rules not searched, lint or tests not run).`;
 
 // Reviews a diff against a repository that already contains the change.
+const REQUIRED_KEYS = ['ANTHROPIC_API_KEY', 'VOYAGE_API_KEY'] as const;
+
+// A missing key is a setup mistake, not a transient tool failure: fail before the review starts. Otherwise
+// a missing embedding key would only fail searchRules, and the review would silently skip the team rules.
+const assertApiKeys = () => {
+  const missing = REQUIRED_KEYS.filter((key) => !process.env[key]);
+  if (missing.length > 0) {
+    throw new Error(`Missing ${missing.join(' and ')}. Copy .env.example to .env in the PR Reviewer folder and fill in the keys.`);
+  }
+};
+
 export const reviewDiff = async ({ diff, repoPath }: { diff: string; repoPath: string }): Promise<Review> => {
+  assertApiKeys();
   const { output, steps } = await generateText({
     model: anthropic('claude-sonnet-5-5'),
     system: SYSTEM_PROMPT,
