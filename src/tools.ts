@@ -29,14 +29,22 @@ const resolveInsideRepo = (repoRoot: string, relativePath: string): string => {
 
 // Linters and test runners exit non-zero when they find problems, which is a normal result for us.
 // So this never rejects on the exit code: callers decide from the output whether the run itself failed.
-// `npm run -s` sets npm_config_loglevel=silent, which npx inherits and then hides why it failed
-// (e.g. "missing packages"). We drop it so the model always gets that reason.
+const SECRET_NAME = /KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i;
+
+// ESLint configs and tests are code from the change under review, so they must not see our API keys or,
+// in CI, tokens such as GITHUB_TOKEN. `npm run -s` also sets npm_config_loglevel=silent, which npx
+// inherits and then hides why it failed (e.g. "missing packages"), so that is dropped too.
+export const childEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  Object.fromEntries(
+    Object.entries(env).filter(([name]) => !SECRET_NAME.test(name) && name !== 'npm_config_loglevel'),
+  );
+
 const runInRepo = (repoRoot: string, args: string[]) =>
   new Promise<{ stdout: string; stderr: string }>((resolvePromise) => {
     execFile(
       'npx',
       ['--no-install', ...args],
-      { cwd: repoRoot, env: { ...process.env, npm_config_loglevel: undefined } },
+      { cwd: repoRoot, env: childEnv(process.env) },
       (_error, stdout, stderr) => resolvePromise({ stdout, stderr }),
     );
   });
