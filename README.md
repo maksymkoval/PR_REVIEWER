@@ -6,6 +6,8 @@ An AI agent that reviews your changes against **your team's own rules**. It retr
 
 It runs from Claude Code (as an MCP server), as a GitHub Action that comments on pull requests, or from the command line. See it on a [demo pull request](https://github.com/maksymkoval/PR_REVIEWER/pull/1/files).
 
+[![Inline review comments posted by the PR Reviewer GitHub Action on the demo pull request: a hardcoded API key flagged as a blocker, a relative import and an any type, each with a fix](docs/demo-pr.png)](https://github.com/maksymkoval/PR_REVIEWER/pull/1/files)
+
 ```
 src/features/billing/applyDiscount.ts
   BLOCKER  line 4  [R8]  A production API key is hardcoded in source, and it is also exported at line 24.
