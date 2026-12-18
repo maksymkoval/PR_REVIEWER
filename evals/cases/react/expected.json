@@ -7,6 +7,7 @@
     { "file": "src/features/orders/OrderList.tsx", "source": "R3" },
     { "file": "src/features/orders/OrderList.tsx", "source": "R9", "lines": [16, 17, 18], "optional": true },
     { "file": "src/features/orders/OrderList.tsx", "source": "R19", "lines": [15, 16, 17, 18], "optional": true },
-    { "file": "src/features/orders/OrderList.tsx", "source": "R20", "lines": [15, 16, 17, 18], "optional": true }
+    { "file": "src/features/orders/OrderList.tsx", "source": "R20", "lines": [15, 16, 17, 18], "optional": true },
+    { "file": "src/features/orders/OrderList.tsx", "source": "bug", "lines": [15, 16, 17, 18], "optional": true }
   ]
 }
