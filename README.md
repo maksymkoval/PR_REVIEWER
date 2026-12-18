@@ -2,7 +2,7 @@
 
 An AI agent that reviews your changes against **your team's own rules**. It retrieves the rules that apply to the change, runs the repo's linter and tests for facts, and returns structured findings: file, line, the rule it applies, the problem, and a fix.
 
-It runs from Claude Code (as an MCP server) or from the command line.
+It runs from Claude Code (as an MCP server), as a GitHub Action that comments on pull requests, or from the command line. See it on a [demo pull request](https://github.com/maksymkoval/PR_REVIEWER/pull/1/files).
 
 ```
 src/features/billing/applyDiscount.ts
@@ -58,6 +58,49 @@ npm run review -- --diff /tmp/my-change.diff --repo /path/to/project
 
 Add `--json` for machine-readable output.
 
+### Use as a GitHub Action
+
+On every push to a pull request, the action reviews the change and posts the findings as inline comments, replacing its previous review.
+
+1. Add `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY` as repository secrets (Settings → Secrets and variables → Actions).
+2. Add `.github/workflows/pr-review.yml`:
+
+```yaml
+name: PR review
+
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Optional: install your dependencies so the review can run your ESLint and Vitest.
+      - run: npm ci
+
+      - uses: maksymkoval/PR_REVIEWER@main
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          voyage-api-key: ${{ secrets.VOYAGE_API_KEY }}
+          # rules-file: docs/review-rules.md    # your team's rules, relative to the repo root
+```
+
+Why these settings:
+
+- **`ref: head.sha`**: comments are anchored to lines of the pull request's head commit. The default checkout is a merge commit, where lines can shift.
+- **`fetch-depth: 0`**: the action diffs from where the branch split off (`base...head`), which needs the history.
+- **`persist-credentials: false`**: otherwise the checkout leaves a token in `.git/config`, where the tests under review could read it.
+- **`pull_request`, never `pull_request_target`** with a checkout of the pull request's code: that combination runs code from any fork with your secrets. With `pull_request`, forks get no secrets and the action skips the review instead of failing.
+
 ### Use your team's rules
 
 By default the agent reviews against a sample rule set ([review-rules.md](review-rules.md)). To make the review useful, give it **your** rules: a markdown file with one `## ` section per rule.
@@ -72,7 +115,7 @@ Never hardcode colors; use theme tokens like `brand-soft`.
 ...
 ```
 
-Then add its absolute path to `.env`:
+Then add its absolute path to `.env` (in the GitHub Action, use the `rules-file` input instead):
 
 ```
 RULES_FILE=/Users/you/team-rules.md
@@ -118,6 +161,7 @@ flowchart LR
   CLI[CLI<br/>src/index.ts] --> R
   EV[Eval runner<br/>src/evals/run.ts] --> R
   MCP[MCP server<br/>src/mcp.ts] --> R
+  GA[GitHub Action<br/>src/action.ts] --> R
   R[reviewDiff<br/>src/review.ts] --> LLM[Claude<br/>tool-calling loop]
   LLM --> T1[searchRules] --> IDX[(rule embeddings<br/>in memory, cached in a file)]
   LLM --> T2[readFile]
@@ -157,6 +201,8 @@ One review:
 **Code under review runs with no secrets.** ESLint configs and tests come from the change under review, so they are untrusted code. The agent starts them with every variable whose name looks like a secret (`KEY`, `TOKEN`, `SECRET`, ...) removed, so they can't read the API keys or, in CI, a `GITHUB_TOKEN`.
 
 **Missing keys fail fast.** Tool errors are data, but only transient ones. Setting up a fresh clone showed that a missing embedding key just failed `searchRules`, and the review quietly skipped the team rules. A missing key is now checked before the review starts.
+
+**A pull request shows one review.** GitHub rejects a whole review if one inline comment points at a line outside the diff, so code, not the model, decides which findings go inline and which go into the review body. Each run posts the new review first and then removes the previous one: inline comments are deleted, and review bodies, which GitHub can't delete, are replaced with "superseded". A hidden marker tells the action which comments are its own.
 
 **The MCP tool trusts no argument.** Tool arguments come from a model, which the context can influence. The server runs `git diff` itself (cheaper than passing the diff through the client's context, and the model can't alter it), uses `execFile` instead of a shell, and rejects a `base` that starts with `-`, which git would otherwise take as an option such as `--output=<file>`.
 
@@ -201,7 +247,6 @@ Review an eval case by hand: `npm run review -- --diff evals/cases/billing/chang
 
 - Rule retrieval depends on the model choosing what to search for; recall is not 100% (see the evals).
 - It needs API keys with credit. A tools-only MCP mode would let Claude Code be the agent on the person's own subscription, at the cost of the schema, guardrails and evals above.
-- A GitHub Action that posts the findings as inline PR comments.
 
 ## Stack
 
