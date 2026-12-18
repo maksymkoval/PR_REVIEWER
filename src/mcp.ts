@@ -5,13 +5,11 @@ import dotenv from 'dotenv';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { reviewDiff } from './review.js';
 
 // The client starts this server from any directory, so load .env from the project root, not the cwd.
 // quiet: stdout is the MCP protocol channel, so nothing else may be printed to it.
 dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
-
-// Imported after dotenv: the rules DB pool reads DATABASE_URL when its module loads.
-const { reviewDiff } = await import('./review.js');
 
 const execFileAsync = promisify(execFile);
 

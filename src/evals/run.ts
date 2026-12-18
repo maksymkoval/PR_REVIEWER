@@ -3,7 +3,6 @@ import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { closeDb } from '../rag.js';
 import { findingSource, reviewDiff } from '../review.js';
 import { withAppliedDiff } from '../workspace.js';
 import { type ExpectedFinding, expectedFindingSchema, type RunScore, scoreRun } from './score.js';
@@ -61,7 +60,7 @@ const settledRuns = await allSettledWithLimit(
     withAppliedDiff(BASE_REPO, evalCase.diff, (repoPath) => reviewDiff({ diff: evalCase.diff, repoPath })),
   ),
   Number(values.concurrency),
-).finally(closeDb);
+);
 const results = cases.map((evalCase) => settledRuns.filter((_, index) => runs[index] === evalCase));
 
 const percent = (part: number, whole: number) => (whole === 0 ? '  n/a' : `${Math.round((part / whole) * 100)}%`.padStart(5));

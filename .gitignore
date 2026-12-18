@@ -1,3 +1,4 @@
 node_modules
 .env
+.rules-index.json
 PR_REVIEWER_PROJECT.md

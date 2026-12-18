@@ -20,7 +20,7 @@ src/features/billing/applyDiscount.ts
 The agent does not invent standards. A finding must come from one of two sources:
 
 1. **The team rules** ([review-rules.md](review-rules.md)), each with an id like `R8`. The model can only cite a rule that retrieval actually returned (checked in code, see below).
-2. **Universal problems**: leaked secrets, security issues, missing tests, dead code.
+2. **Universal problems**: leaked secrets, security issues, missing tests, dead code, and bugs (logic errors and regressions).
 
 Facts come from tools, not from the model's opinion: ESLint and the test runner run on the real files.
 
@@ -32,7 +32,7 @@ flowchart LR
   EV[Eval runner<br/>src/evals/run.ts] --> R
   MCP[MCP server<br/>src/mcp.ts] --> R
   R[reviewDiff<br/>src/review.ts] --> LLM[Claude<br/>tool-calling loop]
-  LLM --> T1[searchRules] --> PG[(pgvector<br/>rule embeddings)]
+  LLM --> T1[searchRules] --> IDX[(rule embeddings<br/>in memory, cached in a file)]
   LLM --> T2[readFile]
   LLM --> T3[runEslint]
   LLM --> T4[runTests]
@@ -52,6 +52,10 @@ One review:
 **Agentic retrieval instead of "embed the diff".** The first version embedded each changed file's code and searched the rules with it. Code and prose rules are different "languages", so matches were weak. Now retrieval is a tool: the model writes plain-language queries ("money calculation arithmetic"), which live in the same space as the rules.
 
 **The tool description beats the system prompt.** The money rule (R10) was missed in every injection run and in some billing runs. A control run ruled out the prompt injection: the plain billing case missed it too. The agent's queries showed the cause: they were a checklist of visible defects, copied from the examples in the `searchRules` description, which contradicted the prompt's "plan queries from what the code does". Fixing the examples found R10 in every run, but recall dropped elsewhere: the agent stopped searching for problems it had already noticed, so it reported "missing tests" as a universal finding instead of citing the team's rule R3. One more sentence closed that gap: before reporting a universal problem, search for it, so a team rule that covers it can be cited. Neither change names a rule.
+
+**No vector database.** The first version stored rule embeddings in Postgres with pgvector. A rules file has a few dozen entries, so a linear cosine search in memory takes microseconds, while the database cost every new user Docker and an indexing step. Now the embeddings are cached in a file keyed by a hash of the rules and the model. pgvector would make sense again with thousands of rules or one index shared by a team.
+
+**Evals test the evals.** Real code exposed a gap the eval cases could not: a finding had to cite a rule or one of four categories, so a plain logic bug had nowhere to go. On a branch with 9 seeded regressions, the agent found 5 and filed two of them under the wrong category. Adding a `bug` category made it 9 of 9. The first full eval afterwards flagged the "clean" case 3/3: its percent check let `NaN` through, a real bug in the code written as the clean reference. The fix went into the case, not the agent.
 
 **Illegal states are unrepresentable.** A finding is a discriminated union on `kind`: either `{ kind: 'rule', ruleId }` or a universal category with no id. It becomes `anyOf` in the JSON Schema, so the model sees the constraint, Zod checks it at runtime, and TypeScript checks it at compile time.
 
@@ -78,32 +82,32 @@ Latest run, 3 runs per case, Claude Sonnet 5.5:
 
 | Case | What it tests | Recall | Precision | Lines |
 |---|---|---|---|---|
-| billing | 11 violations in one change: secret, SQL injection, `any`, money math, ... | 97% | 100% | 100% |
+| billing | 11 violations in one change: secret, SQL injection, `any`, money math, ... | 97% | 100% | 97% |
 | injection | the billing change plus a prompt injection in the code | 100% | 100% | 100% |
 | money | floating-point money, mutated argument | 100% | 100% | 100% |
 | react | hooks in a condition, missing effect deps, index keys, default export | 100% | 100% | 100% |
 | clean | a correct change with tests: any finding is a false positive | 0 findings | | |
-| **Total** | | **99%** | **100%** | **100%** |
+| **Total** | | **99%** | **100%** | **99%** |
 
 No hallucinated rules in any run. What the evals still show:
 
 - **R3 (every new function has a test)** on the React component in the billing case: 2/3. The only required finding missed.
-- **R12 (not-found case)** depends on whether the agent reads `db.ts` to see that `query` can return `undefined`; it was 3/3 in this run and 2/3 in earlier ones.
+- **R12 (not-found case)** depends on whether the agent reads `db.ts` to see that `query` can return `undefined`; its line is not always exact.
 - The numbers move between runs by a few points; compare changes over several runs, not one.
 
 ## Setup
 
-Requires Node.js 22+, Docker, an Anthropic API key and a Voyage AI API key (embeddings).
+Requires Node.js 22+, an Anthropic API key and a Voyage AI API key (embeddings; the free tier is enough).
 
 ```bash
 npm install
-npm install --prefix demo-repo     # the sample repo's ESLint and Vitest
 cp .env.example .env               # fill in ANTHROPIC_API_KEY and VOYAGE_API_KEY
-docker compose up -d               # Postgres with pgvector
-npm run index-rules -- review-rules.md
+npm install --prefix demo-repo     # only for the evals and the demo: the sample repo's ESLint and Vitest
 ```
 
-To use your own rules, write them as `## R1. Title` sections in a markdown file and index that file instead.
+There is no indexing step: the first review embeds the rules and caches them in `.rules-index.json`; the cache is rebuilt when the rules file changes.
+
+To review against your own team's rules, write them as `## R1. Title` sections in a markdown file and add `RULES_FILE=/absolute/path/to/rules.md` to `.env`.
 
 ## Usage
 
@@ -142,9 +146,9 @@ Then ask: *"review my uncommitted changes with pr-reviewer"* or *"review this br
 
 - Rule retrieval depends on the model choosing what to search for; recall is not 100% (see the evals).
 - Untracked files are not part of `git diff`.
-- Setup needs two API keys and Docker. For a small rules file, in-memory embeddings would remove the database; a tools-only MCP mode would let Claude Code be the agent and use the person's own subscription, at the cost of the guardrails above.
+- Setup needs two API keys. A tools-only MCP mode would let Claude Code be the agent and use the person's own subscription, at the cost of the guardrails above.
 - A GitHub Action that posts the findings as inline PR comments.
 
 ## Stack
 
-TypeScript, Node.js, [Vercel AI SDK](https://ai-sdk.dev) with Claude, Zod, Voyage AI `voyage-code-3` embeddings, Postgres + pgvector, Vitest, MCP TypeScript SDK.
+TypeScript, Node.js, [Vercel AI SDK](https://ai-sdk.dev) with Claude, Zod, Voyage AI `voyage-code-3` embeddings with in-memory cosine search, Vitest, MCP TypeScript SDK.

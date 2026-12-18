@@ -73,7 +73,6 @@ You have no tool calls left. Write the review now from what you have gathered so
 In the summary, say which checks you did not get to (e.g. rules not searched, lint or tests not run).`;
 
 // Reviews a diff against a repository that already contains the change.
-// The caller owns the rules DB connection (closeDb), so many reviews can share it.
 export const reviewDiff = async ({ diff, repoPath }: { diff: string; repoPath: string }): Promise<Review> => {
   const { output, steps } = await generateText({
     model: anthropic('claude-sonnet-5-5'),

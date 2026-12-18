@@ -1,21 +1,22 @@
-import pg from 'pg';
-import { embedMany } from 'ai';
+import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { cosineSimilarity, embedMany } from 'ai';
 import { voyage } from 'voyage-ai-provider';
 
-const embeddingModel = voyage.embeddingModel('voyage-code-3');
+const EMBEDDING_MODEL_ID = 'voyage-code-3';
+const embeddingModel = voyage.embeddingModel(EMBEDDING_MODEL_ID);
 // The embedding API's free tier allows only a few requests a minute. The SDK retries with exponential
 // backoff (2s, 4s, 8s, ...), so 5 retries wait about a minute in total: long enough for the window to reset.
 const EMBEDDING_MAX_RETRIES = 5;
 const TOP_K_PER_QUERY = 2;
 
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-
-export const closeDb = () => pool.end();
+const DEFAULT_RULES_FILE = fileURLToPath(new URL('../review-rules.md', import.meta.url));
+const INDEX_FILE = fileURLToPath(new URL('../.rules-index.json', import.meta.url));
 
 export type RuleChunk = { title: string; content: string };
-
-// pgvector accepts the same "[0.1,0.2,...]" text format that JSON.stringify produces.
-const toVector = (embedding: number[]) => JSON.stringify(embedding);
+type IndexedRule = RuleChunk & { embedding: number[] };
+type RulesIndex = { hash: string; rules: IndexedRule[] };
 
 const embedAll = async (values: string[], inputType: 'document' | 'query') => {
   const { embeddings } = await embedMany({
@@ -37,45 +38,53 @@ export const chunkRules = (markdown: string): RuleChunk[] =>
       content: `## ${section.trim()}`,
     }));
 
-export const indexRules = async (markdown: string): Promise<number> => {
-  const chunks = chunkRules(markdown);
-  const embeddings = await embedAll(chunks.map(({ content }) => content), 'document');
-
-  const client = await pool.connect();
+const readCachedIndex = async (hash: string): Promise<IndexedRule[] | undefined> => {
   try {
-    await client.query('BEGIN');
-    await client.query('TRUNCATE rule_chunks');
-    for (const [i, { title, content }] of chunks.entries()) {
-      await client.query(
-        'INSERT INTO rule_chunks (title, content, embedding) VALUES ($1, $2, $3)',
-        [title, content, toVector(embeddings[i]!)],
-      );
-    }
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
+    const cached: RulesIndex = JSON.parse(await readFile(INDEX_FILE, 'utf8'));
+    return cached.hash === hash ? cached.rules : undefined;
+  } catch {
+    return undefined;
   }
-  return chunks.length;
 };
 
-// Each query is a plain-language description of a concern (e.g. "logging in production code"),
+// A few dozen rules fit in memory, so there is no vector database: the rule embeddings are cached in a
+// file and recomputed only when the rules file or the embedding model changes.
+const buildIndex = async (): Promise<IndexedRule[]> => {
+  const markdown = await readFile(process.env.RULES_FILE ?? DEFAULT_RULES_FILE, 'utf8');
+  const hash = createHash('sha256').update(EMBEDDING_MODEL_ID).update(markdown).digest('hex');
+
+  const cached = await readCachedIndex(hash);
+  if (cached) return cached;
+
+  const chunks = chunkRules(markdown);
+  const embeddings = await embedAll(chunks.map(({ content }) => content), 'document');
+  const rules = chunks.map((chunk, i) => ({ ...chunk, embedding: embeddings[i]! }));
+  const index: RulesIndex = { hash, rules };
+  await writeFile(INDEX_FILE, JSON.stringify(index));
+  return rules;
+};
+
+// Built once per process and shared by concurrent reviews. A failed build is not cached, so the next
+// search retries it.
+let rulesIndex: Promise<IndexedRule[]> | undefined;
+const loadIndex = () =>
+  (rulesIndex ??= buildIndex().catch((error: unknown) => {
+    rulesIndex = undefined;
+    throw error;
+  }));
+
+// Each query is a plain-language description of what the code does or of a concern (e.g. "logs a value"),
 // so it lives in the same "language" as the rules. All queries go in one embedding request.
 export const searchRules = async (queries: string[]): Promise<RuleChunk[]> => {
-  const embeddings = await embedAll(queries, 'query');
+  const [rules, embeddings] = await Promise.all([loadIndex(), embedAll(queries, 'query')]);
 
-  const resultsPerQuery = await Promise.all(
-    embeddings.map(async (embedding) => {
-      const { rows } = await pool.query<RuleChunk>(
-        'SELECT title, content FROM rule_chunks ORDER BY embedding <=> $1 LIMIT $2',
-        [toVector(embedding), TOP_K_PER_QUERY],
-      );
-      return rows;
-    }),
+  const resultsPerQuery = embeddings.map((query) =>
+    rules
+      .map((rule) => ({ rule, score: cosineSimilarity(query, rule.embedding) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, TOP_K_PER_QUERY),
   );
 
-  const byTitle = new Map(resultsPerQuery.flat().map((rule) => [rule.title, rule]));
+  const byTitle = new Map(resultsPerQuery.flat().map(({ rule: { title, content } }) => [title, { title, content }]));
   return [...byTitle.values()];
 };

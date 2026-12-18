@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { closeDb } from './rag.js';
 import { type Finding, findingSource, reviewDiff, SEVERITIES } from './review.js';
 import { withAppliedDiff } from './workspace.js';
 
@@ -25,7 +24,7 @@ const review = (repoPath: string) => reviewDiff({ diff, repoPath });
 const { summary, findings, rejected } = await (values.apply
   ? withAppliedDiff(values.repo, diff, review)
   : review(values.repo)
-).finally(closeDb);
+);
 
 if (rejected.length > 0) {
   console.error(`✗ dropped ${rejected.length} finding(s) citing unretrieved rules:`, rejected.map(({ ruleId }) => ruleId));
